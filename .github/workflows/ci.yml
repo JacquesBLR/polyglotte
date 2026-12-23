@@ -37,7 +37,7 @@ jobs:
       - name: Serveur vocal (modèle factice)
         run: |
           python3 -m venv /tmp/vocal
-          /tmp/vocal/bin/pip install -q fastapi python-multipart httpx
+          /tmp/vocal/bin/pip install -q fastapi==0.141.1 starlette==1.6.0 httpx==0.28.1 anyio==4.14.2 python-multipart
           /tmp/vocal/bin/python -m unittest discover -s tests -p "test_*.py"
 
       - name: Construire la v2 (Expo web)
