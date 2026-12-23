@@ -27,6 +27,7 @@ import wave
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import anyio
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -85,6 +86,11 @@ app.add_middleware(
 _whisper = None
 _whisper_device = None
 
+# Une transcription à la fois sur le modèle ; les suivantes attendent sans occuper de fil,
+# et sans prendre ceux de /tts. Le chargement paresseux passe par le même tour : le modèle
+# n'est jamais chargé deux fois.
+_tour_stt = anyio.CapacityLimiter(1)
+
 def get_whisper():
     global _whisper, _whisper_device
     if _whisper is None:
@@ -102,17 +108,22 @@ def code_whisper(lang: str) -> str | None:
     lang = (lang or "").strip().lower()
     return lang.split("-")[0] or None
 
+def transcrire(data: bytes, lang: str) -> dict:
+    segments, info = get_whisper().transcribe(
+        io.BytesIO(data), language=code_whisper(lang), beam_size=5, vad_filter=True,
+    )
+    # `segments` est un générateur : c'est en le lisant que faster-whisper calcule.
+    text = " ".join(s.text.strip() for s in segments).strip()
+    return {"text": text, "language": info.language, "duration": round(info.duration, 2)}
+
 @app.post("/stt")
 async def stt(file: UploadFile = File(...), lang: str = Form("")):
     data = await file.read()
     if not data:
         raise HTTPException(400, "Fichier audio vide.")
-    model = get_whisper()
-    segments, info = model.transcribe(
-        io.BytesIO(data), language=code_whisper(lang), beam_size=5, vad_filter=True,
-    )
-    text = " ".join(s.text.strip() for s in segments).strip()
-    return {"text": text, "language": info.language, "duration": round(info.duration, 2)}
+    # Dans la boucle, la transcription suspendrait toutes les autres requêtes, dont le flux
+    # du tuteur sur /v1 (#132).
+    return await anyio.to_thread.run_sync(transcrire, data, lang, limiter=_tour_stt)
 
 # ---------- TTS : Piper ----------
 
