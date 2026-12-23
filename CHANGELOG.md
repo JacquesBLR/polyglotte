@@ -5,6 +5,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) — versionnag
 [sémantique](https://semver.org/lang/fr/). Les tags git correspondants sont posés via les
 Releases GitHub (commit de chaque version indiqué ci-dessous).
 
+## [2.0.0-beta.47] — 2026-12-23
+
+### Fixed
+- **Serveur vocal : une transcription n'arrête plus les autres requêtes** (#132). `/stt` calculait
+  dans la boucle asynchrone : `/tts`, `/health` et la réponse du tuteur relayée par `/v1`
+  attendaient la fin. Le calcul se fait dans un fil séparé, une transcription à la fois.
+  Le service est à relancer sur le DGX.
+
 ## [2.0.0-beta.46] — 2026-10-27
 
 ### Fixed
