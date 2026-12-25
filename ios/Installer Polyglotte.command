@@ -13,7 +13,8 @@ fin() { [ -t 0 ] && read -r -p "Appuie sur Entrée pour fermer. " _; exit "$1"; 
 arret() { dire "ARRÊT : $*"; dire "Détail : $PWD/$JOURNAL"; fin 1; }
 attendre() { dire "$*"; read -r -p "Puis appuie sur Entrée ici. " _ || exit 1; }
 
-ls -d /Applications/Xcode-2[7-9]*.app /Applications/Xcode-[3-9][0-9]*.app >/dev/null 2>&1 ||
+# (`ls` échoue dès qu'un des deux motifs ne trouve rien : on juge sur ce qu'il affiche.)
+[ -n "$(ls -d /Applications/Xcode-2[7-9]*.app /Applications/Xcode-[3-9][0-9]*.app 2>/dev/null)" ] ||
   arret "Xcode 27 est introuvable dans Applications."
 . outils/environnement.sh
 ESPACE=app/ios/Polyglotte.xcworkspace
@@ -24,7 +25,7 @@ construire() {
     -derivedDataPath build/iphone "$@" >>"$JOURNAL" 2>&1
 }
 
-attendre_mesure
+occuper; trap liberer EXIT
 if [ -n "$ESSAI" ]; then
   dire "Essai : construction pour iPhone, sans signature…"
   construire -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO || arret "la construction a échoué."

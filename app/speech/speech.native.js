@@ -56,6 +56,22 @@ function remoteActive(opts) {
   return !!remote.url && (opts.support === "partial" || !!opts.voixServeur);
 }
 
+// ---------- Session audio ----------
+
+// iOS n'a qu'une session audio : en enregistrement pour le micro, en lecture pour la voix —
+// sinon la voix sort dans l'écouteur, presque inaudible, ou se tait quand l'interrupteur
+// latéral est sur silencieux (le pendant natif de #129). Chaque réglage est asynchrone : ils
+// passent tous par cette file pour s'appliquer dans l'ordre demandé. Sans elle, un passage
+// en lecture resté en attente pouvait tomber après l'ouverture du micro et lui retirer la
+// session.
+let fileSession = Promise.resolve();
+function reglerSession(enregistrement) {
+  const reglage = fileSession.then(() =>
+    setAudioModeAsync({ allowsRecording: enregistrement, playsInSilentMode: true }));
+  fileSession = reglage.catch(() => { /* l'appelant décide ; la file continue */ });
+  return reglage;
+}
+
 // ---------- Synthèse ----------
 
 let rQueue = [];
@@ -69,6 +85,9 @@ function disposeCurrent() {
   const { player, file, sub } = rCurrent;
   rCurrent = null;
   try { sub.remove(); } catch (_) { /* déjà retiré */ }
+  // `remove()` ne fait que rayer le lecteur du registre natif : sans `pause()`, la phrase en
+  // cours continuait jusqu'au bout, par-dessus le micro qui venait de s'ouvrir.
+  try { player.pause(); } catch (_) { /* déjà libéré */ }
   try { player.remove(); } catch (_) { /* déjà libéré */ }
   try { file.delete(); } catch (_) { /* déjà supprimé */ }
 }
@@ -107,11 +126,15 @@ async function pumpRemote() {
     const bytes = new Uint8Array(await resp.arrayBuffer());
     file = new File(Paths.cache, `polyglotte-tts-${Date.now()}-${ttsSeq++}.wav`);
     file.create({ overwrite: true });
-    file.writeBytes(bytes);
+    // `write`, pas `writeBytes` : ce dernier n'existe que sur un FileHandle (`file.open()`).
+    // L'appeler ici levait une TypeError à chaque phrase, et la voix du serveur n'était
+    // jamais jouée — toute langue retombait en silence sur la voix du système.
+    file.write(bytes);
 
-    // Sur iOS, laisser la session en mode enregistrement rend la lecture inaudible.
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-    // stopSpeaking() a pu tomber pendant la requête : ne pas parler quand même.
+    // stopSpeaking() a pu tomber pendant la requête (le micro vient de s'ouvrir) : ne pas
+    // parler quand même, et ne pas lui reprendre la session. Sinon elle passe en lecture :
+    // la laisser en enregistrement rendrait la voix inaudible.
+    if (gen === rGen) await reglerSession(false);
     if (gen !== rGen) {
       try { file.delete(); } catch (_) { /* déjà supprimé */ }
       return;
@@ -158,12 +181,9 @@ export function speak(text, opts = {}) {
   speakLocal(text, opts);
 }
 
-// Avant de parler avec la voix du système, la session audio passe en lecture. Sans cela iOS
-// coupe la voix quand l'interrupteur latéral est sur silencieux, et la laisse dans l'écouteur,
-// presque inaudible, après une écoute au micro qui a mis la session en enregistrement — le
-// pendant natif de #129. Le réglage est asynchrone : les énoncés passent par une file pour
-// sortir dans l'ordre demandé, et `lGen` périme ceux qu'une interruption a rattrapés.
-let fileLocale = Promise.resolve();
+// La voix du système parle une fois la session passée en lecture. Les énoncés gardent
+// l'ordre demandé (la file des réglages le garantit) et `lGen` périme ceux qu'une
+// interruption a rattrapés pendant le réglage.
 let lGen = 0;
 
 function speakLocal(text, { ttsPrefixes = [], rate = 1, onEnd, queue = false } = {}) {
@@ -174,8 +194,7 @@ function speakLocal(text, { ttsPrefixes = [], rate = 1, onEnd, queue = false } =
   const gen = lGen;
   let done = false;
   const finish = () => { if (!done) { done = true; if (onEnd) onEnd(); } };
-  fileLocale = fileLocale
-    .then(() => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }))
+  reglerSession(false)
     .catch(() => { /* session indisponible : on parle quand même */ })
     .then(() => {
       if (gen !== lGen) { finish(); return; }
@@ -186,7 +205,8 @@ function speakLocal(text, { ttsPrefixes = [], rate = 1, onEnd, queue = false } =
         onStopped: finish,
         onError: finish,
       });
-    });
+    })
+    .catch(finish);
 }
 
 export function stopSpeaking() {
@@ -282,7 +302,7 @@ function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, on
         }),
       ];
       try {
-        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+        await reglerSession(true);
         SR.start({ lang, interimResults: true, continuous: false, addsPunctuation: true });
       } catch (_) {
         cleanup();
@@ -336,7 +356,7 @@ function createRemoteRecognizer({ lang, onStart, onInterim, onResult, onError, o
         return;
       }
       try {
-        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+        await reglerSession(true);
         recorder = new AudioModule.AudioRecorder(REC_OPTIONS);
         await recorder.prepareToRecordAsync();
         recorder.record();

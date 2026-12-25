@@ -15,11 +15,13 @@ Releases GitHub (commit de chaque version indiqué ci-dessous).
 - **Outils du build natif dans `ios/`**. `outils/synchro.sh` copie le projet du DGX vers le
   MacBook et le prépare, `outils/construire.sh` compile, `outils/essais.sh` rejoue une
   séance sur un simulateur sans fenêtre. Ils n'allument qu'un simulateur à la fois,
-  l'éteignent en sortant et attendent la fin d'une mesure en cours sur le MacBook.
-- **Essais d'écran** (`ios/Essais/`, XCUITest). Trois parcours pilotent l'app comme un
+  l'éteignent en sortant, attendent la fin d'une mesure de mac-pilote en cours sur le
+  MacBook et posent leur propre témoin d'occupation.
+- **Essais d'écran** (`ios/Essais/`, XCUITest). Quatre parcours pilotent l'app comme un
   doigt, contre le vrai serveur : une conversation complète jusqu'au résumé de session, le
-  tour des écrans (réglages, grammaire, exercices, progrès, parcours) et le micro. Une
-  image de chaque étape est gardée.
+  tour des écrans (réglages, grammaire, exercices, progrès, parcours), le micro, puis le
+  micro lecture à voix haute coupée. Une image de chaque étape et le journal de l'app sont
+  gardés.
 - **Installation sur appareil par double-clic** : `ios/Installer Polyglotte.command`,
   iPhone ou iPad branché au MacBook, signé par le compte développeur déjà connu de Xcode.
   Notice dans `ios/INSTALLER.md`. Aucun compte Expo n'est nécessaire.
@@ -40,9 +42,17 @@ Défauts de l'app native, trouvés par les essais d'écran. La version web ne ch
   avec le message « rien entendu ».
 - **Écran noir sous iOS 27** : Xcode 27 exige le cycle de vie par scènes, activé par
   `expo-build-properties`.
+- **La voix du serveur vocal n'était jamais jouée.** Le fichier audio reçu était écrit par
+  un appel qui n'existe pas dans Expo 57 (`writeBytes`, réservé aux fichiers ouverts) :
+  chaque phrase levait une erreur et retombait en silence sur la voix du système. Le
+  catalan était donc lu par la voix de l'iPhone, et le suisse allemand ou le tunisien par
+  une voix d'une autre langue. Le fichier est écrit par `write`.
+- **La voix ne se taisait pas à l'ouverture du micro** : le lecteur était retiré sans être
+  mis en pause, la phrase en cours allait jusqu'au bout.
 - **La voix du système pouvait rester muette** après une prise de micro ou en mode
   silencieux : la session audio est remise en lecture avant chaque phrase. C'est le pendant
-  natif de #129. Aucun simulateur ne permet de l'entendre : à vérifier sur un vrai appareil.
+  natif de #129. Les réglages de session passent par une file : un passage en lecture en
+  attente ne peut plus tomber après l'ouverture du micro.
 - L'accueil n'affiche plus « Version 2 (aperçu) » dans l'app installée.
 
 ### Changed
@@ -51,8 +61,14 @@ Défauts de l'app native, trouvés par les essais d'écran. La version web ne ch
 - `scripts/ios-simulateur.sh` devient `ios/outils/demarrage.sh`.
 
 ### Reste à faire
-- Ce qu'un simulateur ne montre pas : la reconnaissance de la parole avec un vrai micro, la
-  voix en mode silencieux, les rappels de révision. À vérifier sur un appareil.
+- **Le micro et les voix n'ont pas été rejoués après leurs correctifs.** Le matin du 25/12,
+  l'écoute s'ouvrait sur le simulateur. Depuis 13 h 39, l'audio simulé du MacBook ne tourne
+  plus : toute version de l'app s'arrête à l'ouverture du micro, y compris avec le code
+  d'origine (essai comparatif), et même la lecture seule échoue. Les trois correctifs de
+  voix et celui du micro sont donc à vérifier sur un appareil, ou sur le simulateur une fois
+  l'audio du MacBook rétabli (`outils/essais.sh iphone test3Micro test4MicroSansVoix`).
+- Ce qu'un simulateur ne montre jamais : la reconnaissance de la parole avec un vrai micro,
+  la voix en mode silencieux, les rappels de révision.
 - Les carnets de la version web ne passent pas dans l'app installée : chacune a les siens.
 - TestFlight (#37), pour installer sans câble.
 

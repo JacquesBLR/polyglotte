@@ -303,10 +303,17 @@ ssh macbook 'cd ~/Developer/polyglotte-ios && outils/essais.sh iphone'    # ou :
 ```
 
 `outils/essais.sh` rejoue une vraie séance sur un simulateur sans fenêtre (conversation avec
-le tuteur, réglages, écrans, micro) et range une image de chaque étape dans `images/`. Les
-outils attendent d'eux-mêmes la fin d'une mesure en cours sur le MacBook et n'allument
-qu'un simulateur à la fois : passer par eux, ne jamais lancer `xcodebuild` ou un simulateur
-à la main.
+le tuteur, réglages, écrans, micro). Il range une image de chaque étape dans `images/` et
+le journal de l'app dans `journaux/` : c'est là que se lit un plantage. On peut ne jouer que
+certains essais (`outils/essais.sh iphone test3Micro`) et les répéter (`REPETITIONS=3`).
+Quand seuls des fichiers JavaScript ont changé, `ios/outils/synchro.sh copie` évite de
+réinstaller les dépendances.
+
+Le MacBook est partagé avec le banc de mesure de mac-pilote. Les outils attendent la fin
+d'une mesure en cours (`~/.mac-pilote-vm/MESURE-EN-COURS`), posent leur propre témoin
+(`.essais-en-cours`) le temps d'une compilation ou d'un essai, et n'allument qu'un
+simulateur à la fois. Passer par eux : ne jamais lancer `xcodebuild` ou un simulateur à la
+main.
 
 **Installer sur un appareil** : brancher l'iPhone ou l'iPad au MacBook, double-cliquer sur
 `Installer Polyglotte.command` — notice dans [`ios/INSTALLER.md`](ios/INSTALLER.md). La

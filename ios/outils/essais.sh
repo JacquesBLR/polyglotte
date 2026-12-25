@@ -1,7 +1,7 @@
 #!/bin/bash
 # Sur le MacBook : réinstalle l'app compilée sur un simulateur dédié, joue les essais d'écran et
 # range les images dans images/<appareil>/. Aucune fenêtre ne s'ouvre.
-#   outils/essais.sh [iphone|ipad] [nom du test]
+#   outils/essais.sh [iphone|ipad] [nom du test…]      REPETITIONS=3 pour rejouer chaque test
 # Un seul simulateur à la fois, éteint à la sortie : deux démarrages ensemble ont porté la charge
 # du MacBook à 519 (25/12/2026). Ne jamais démarrer un simulateur à la main, passer par ici.
 # L'app est désinstallée d'abord : chaque passage part de réglages et de carnets vierges. Elle
@@ -19,19 +19,24 @@ APP=app/build/Polyglotte.app
 [ -d PolyglotteEssais.xcodeproj ] || { echo "ARRÊT : pas de projet d'essais (outils/preparer.sh)."; exit 1; }
 [ -s "$FICHIER" ] || xcrun simctl create "Polyglotte-$APPAREIL" "$MODELE" >"$FICHIER"
 SIM=$(cat "$FICHIER"); R=build/essais-$APPAREIL.xcresult; IMAGES=images/$APPAREIL
+CHOIX=(); for t in "${@:2}"; do CHOIX+=("-only-testing:Essais/EssaisEcran/$t"); done
 rm -rf "$R" "$IMAGES"; mkdir -p build journaux
-attendre_mesure
+occuper
 for autre in .sim .sim-ipad; do
   [ "$autre" != "$FICHIER" ] && [ -s "$autre" ] && xcrun simctl shutdown "$(cat "$autre")" 2>/dev/null
 done
-trap 'xcrun simctl shutdown "$SIM" 2>/dev/null' EXIT
+trap 'xcrun simctl shutdown "$SIM" 2>/dev/null; liberer' EXIT
 xcrun simctl boot "$SIM" 2>/dev/null; xcrun simctl bootstatus "$SIM" >/dev/null
 xcrun simctl uninstall "$SIM" "$IDENTIFIANT" 2>/dev/null
 xcrun simctl install "$SIM" "$APP" || { echo "ARRÊT : l'installation sur le simulateur a échoué."; exit 1; }
 xcodebuild test -project PolyglotteEssais.xcodeproj -scheme Essais -destination "id=$SIM" \
   -derivedDataPath build/essais -collect-test-diagnostics never -resultBundlePath "$R" \
-  ${2:+-only-testing:Essais/EssaisEcran/$2} >"journaux/essais-$APPAREIL.log" 2>&1; CODE=$?
+  "${CHOIX[@]}" ${REPETITIONS:+-test-iterations "$REPETITIONS"} >"journaux/essais-$APPAREIL.log" 2>&1; CODE=$?
 grep -E "Test Case|error:|\*\* TEST|ESSAI · " "journaux/essais-$APPAREIL.log" | awk '!vu[$0]++'
+# Ce que l'app et le système audio ont consigné pendant les essais : c'est là que se lit un
+# plantage ou un micro qui ne s'ouvre pas. Le simulateur doit encore tourner pour le rendre.
+xcrun simctl spawn "$SIM" log show --last 15m --style compact --info --debug \
+  --predicate 'process == "Polyglotte"' >"journaux/app-$APPAREIL.log" 2>/dev/null
 xcrun xcresulttool export attachments --path "$R" --output-path "$IMAGES" >/dev/null &&
 python3 -I - "$IMAGES" <<'P'
 import json, os, sys

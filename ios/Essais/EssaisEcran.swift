@@ -142,9 +142,36 @@ final class EssaisEcran: XCTestCase {
     }
 
     /// Le micro : autorisations système, puis ce que l'app en dit. Le simulateur n'a personne à
-    /// écouter ; on vérifie que le geste aboutit à un état lisible, pas à un plantage.
+    /// écouter ; on vérifie que le geste aboutit à un état lisible, pas à un plantage. Le tuteur
+    /// lit sa réplique à voix haute : le micro s'ouvre par-dessus la voix, comme le ferait un
+    /// élève pressé.
     func test3Micro() {
         attendre(element("Polyglotte"), "l'accueil")
+        essaiMicro(images: ["12-autorisation", "13-ecoute", "14-micro-fin"])
+    }
+
+    /// Le même geste, lecture à voix haute coupée dans les réglages : si le micro ne tient que
+    /// dans ce cas, c'est la voix qui le gêne.
+    func test4MicroSansVoix() {
+        attendre(element("Polyglotte"), "l'accueil")
+        toucher("⚙️", "les réglages")
+        attendre(element("Enregistrer"), "la fenêtre de réglages")
+        let libelle = element("Lire les réponses à voix haute")
+        attendre(libelle, "le réglage de lecture à voix haute")
+        var essais = 0
+        while !libelle.isHittable && essais < 8 { app.swipeUp(); essais += 1 }
+        XCTAssertTrue(libelle.isHittable, "le réglage de lecture reste hors de l'écran")
+        let y = libelle.frame.midY
+        let interrupteur = app.switches.allElementsBoundByIndex.first { abs($0.frame.midY - y) < 24 && $0.isHittable }
+        XCTAssertNotNil(interrupteur, "interrupteur de lecture à voix haute introuvable")
+        if interrupteur?.value as? String == "1" { interrupteur?.tap() }
+        XCTAssertEqual(interrupteur?.value as? String, "0", "la lecture à voix haute est restée active")
+        photo("15-voix-coupee")
+        toucher("Enregistrer", "le bouton Enregistrer")
+        essaiMicro(images: ["16-autorisation", "17-ecoute-sans-voix", "18-micro-fin-sans-voix"])
+    }
+
+    private func essaiMicro(images: [String]) {
         toucher("🎙️ Commencer la conversation", "le bouton de conversation")
         attendre(app.textFields.firstMatch, "le champ de saisie")
         attendreRepliques(1)
@@ -152,7 +179,7 @@ final class EssaisEcran: XCTestCase {
         for _ in 0..<3 {
             let alerte = accueil.alerts.firstMatch
             guard alerte.waitForExistence(timeout: 4) else { break }
-            photo("12-autorisation")
+            photo(images[0])
             let oui = alerte.buttons.matching(NSPredicate(format:
                 "label IN {'Autoriser', 'OK', 'Allow', 'Autoriser lorsque l’app est active'}")).firstMatch
             XCTAssertTrue(oui.exists, "bouton d'accord introuvable dans : \(alerte.debugDescription)")
@@ -166,10 +193,10 @@ final class EssaisEcran: XCTestCase {
         while Date() < fin {
             let e = etatMicro
             if etats.last != e { etats.append(e); print("ESSAI · état du micro : \(e)") }
-            if !vue && e.hasPrefix("🎤") { vue = true; photo("13-ecoute") }
+            if !vue && e.hasPrefix("🎤") { vue = true; photo(images[1]) }
             usleep(400_000)
         }
-        photo("14-micro-fin")
+        photo(images[2])
         XCTAssertEqual(app.state, .runningForeground, "l'app n'est plus au premier plan après le micro")
         XCTAssertFalse(etats.last?.hasPrefix("🎤 Je t'écoute") ?? false,
             "l'écoute s'est refermée sans rien dire : l'écran affiche toujours « \(etats.last ?? "") »")

@@ -14,6 +14,13 @@ IDENTIFIANT=com.jacquesblr.polyglotte
 # À appeler avant tout xcodebuild et tout démarrage de simulateur.
 attendre_mesure() {
   local temoin=$HOME/.mac-pilote-vm/MESURE-EN-COURS
-  [ -e "$temoin" ] && echo "Mesure mac-pilote en cours : j'attends sa fin (une passe dure 45 à 65 minutes)."
-  while [ -e "$temoin" ]; do sleep 60; done
+  [ -e "$temoin" ] && echo "Mesure mac-pilote en cours : j'attends sa fin (une passe peut durer plusieurs heures)."
+  while [ -e "$temoin" ]; do sleep 30; done
 }
+
+# Dans l'autre sens, mac-pilote lit ce témoin avant d'ouvrir une mesure : il existe tant qu'un
+# outil compile ou tient un simulateur. À appeler depuis la racine du dossier ; `liberer` va
+# dans le `trap … EXIT` de l'outil. Un témoin de plus de 90 minutes ne compte plus pour personne.
+OCCUPE=.essais-en-cours
+occuper() { attendre_mesure; date '+%F %T' >"$OCCUPE"; }
+liberer() { rm -f "$OCCUPE"; }

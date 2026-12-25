@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.." || exit 1
 . outils/environnement.sh
 mkdir -p journaux
-attendre_mesure
+occuper; trap liberer EXIT
 rm -rf app/build
 # `nice` : la compilation prend tous les cœurs ; elle cède le pas à ce qui tourne déjà sur le MacBook.
 (cd app && CI=1 nice -n 10 npx expo run:ios --configuration Release --device generic --output ./build) >journaux/simulateur.log 2>&1 ||

@@ -7,3 +7,4 @@ journaux/
 xcodegen/
 .sim*
 *.xcodeproj
+.essais-en-cours
