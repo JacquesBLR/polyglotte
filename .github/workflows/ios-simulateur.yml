@@ -1,0 +1,67 @@
+name: iOS — simulateur
+
+# Compile l'app native pour le simulateur iOS, la lance sur un iPhone et un iPad simulés
+# et publie les captures d'écran (#134). Ni compte ni signature : un build pour simulateur
+# n'est pas signé. C'est le contrôle que la CI web ne peut pas faire — que le projet Xcode
+# se génère, compile, et que l'app démarre. La signature et TestFlight restent dans #37.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "app/package.json"
+      - "app/package-lock.json"
+      - "app/app.json"
+      - "app/index.js"
+      - "app/App.js"
+      - "app/**/*.native.js"
+      - "scripts/ios-simulateur.sh"
+      - ".github/workflows/ios-simulateur.yml"
+
+concurrency:
+  group: ios-simulateur-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulateur:
+    # Image épinglée, pas `macos-latest` : le SDK 57 demande Xcode 26.4+, et Xcode 27
+    # impose le cycle de vie « scene » (option à activer avant de changer d'image).
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Environnement
+        run: |
+          xcodebuild -version
+          echo "CocoaPods $(pod --version) · Node $(node --version)"
+          xcrun simctl list devices available | grep -E "^--|iPhone|iPad"
+
+      - name: Dépendances
+        working-directory: app
+        run: npm ci
+
+      - name: Générer le projet Xcode (prebuild)
+        working-directory: app
+        run: CI=1 npx expo prebuild --platform ios
+
+      - name: Compiler pour le simulateur (Release)
+        working-directory: app
+        # `--device generic` : compile sans installer ; le bundle JS est embarqué en Release.
+        run: CI=1 npx expo run:ios --configuration Release --device generic --output ./build
+
+      - name: Lancer sur iPhone et iPad
+        run: bash scripts/ios-simulateur.sh app/build captures
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulateur
+          path: captures/
+          if-no-files-found: warn
