@@ -315,6 +315,16 @@ d'une mesure en cours (`~/.mac-pilote-vm/MESURE-EN-COURS`), posent leur propre t
 simulateur à la fois. Passer par eux : ne jamais lancer `xcodebuild` ou un simulateur à la
 main.
 
+Le module vocal natif (`app/speech/speech.native.js`) a ses tests sans appareil :
+`tests/voix-native.test.mjs` simule les modules natifs d'après les paquets installés.
+
+**Si l'app s'arrête à l'ouverture du micro sur le simulateur**, avec « RPC timeout.
+Apparently deadlocked » dans `journaux/app-<appareil>.log`, ce n'est pas le code de l'app :
+l'audio simulé du MacBook ne tourne plus (constaté le 25/12/2026). Le Mac démarre
+l'entrée-sortie audio, mais le simulateur n'en reçoit aucun cycle. Rejouer l'essai avec le
+module vocal de `main` le confirme. Les services audio du simulateur sont communs à tous les
+projets du MacBook : ne pas les relancer sans l'accord de Jacques.
+
 **Installer sur un appareil** : brancher l'iPhone ou l'iPad au MacBook, double-cliquer sur
 `Installer Polyglotte.command` — notice dans [`ios/INSTALLER.md`](ios/INSTALLER.md). La
 signature est celle du compte développeur Apple déjà connu de Xcode ; aucun compte Expo
