@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Installe et lance l'app compilée sur un iPhone et un iPad simulés, capture l'écran et
-# vérifie que le processus est toujours en vie (#134). À lancer sur macOS avec Xcode.
+# Contrôle de démarrage, pour la CI (`ios-simulateur.yml`, runner macOS de GitHub) : installe
+# et lance l'app compilée sur un iPhone et un iPad simulés, capture l'écran et vérifie que le
+# processus est toujours en vie (#134). Sur le MacBook, préférer `essais.sh`, qui rejoue une
+# vraie séance.
 #
-#   scripts/ios-simulateur.sh <dossier du .app> <dossier de sortie>
+#   ios/outils/demarrage.sh <dossier du .app> <dossier de sortie>
 #
 # Échoue si l'app ne s'installe pas, ne se lance pas ou meurt au démarrage. Les captures
 # et le journal de l'app sont écrits dans tous les cas : c'est ce qu'on vient lire.

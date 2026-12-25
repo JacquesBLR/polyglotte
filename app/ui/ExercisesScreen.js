@@ -14,6 +14,7 @@ import { TROU, bilanTrous, corrigeTrou, demandeTrous, estJuste, phraseComplete, 
 import { EXO_SCHEMA } from "../core/schemas";
 import * as speech from "../speech/speech";
 import { C, Chip, ui } from "./common";
+import { DEFILEMENT_SAISIE } from "./zones";
 
 export default function ExercisesScreen({ settings, cfg, langId, level, onOpenSettings }) {
   const [kind, setKind] = useState(null);
@@ -214,7 +215,7 @@ export default function ExercisesScreen({ settings, cfg, langId, level, onOpenSe
 
   if (!kind) {
     return (
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView contentContainerStyle={st.body} {...DEFILEMENT_SAISIE}>
         <Text style={ui.sectionTitle}>Choisis un exercice ({cfg.label})</Text>
         <Pressable onPress={() => start("dictee")} disabled={busy} style={ui.primaryBtn}>
           <Text style={ui.primaryBtnText}>🎧 Dictée — écoute puis écris</Text>
@@ -261,7 +262,7 @@ export default function ExercisesScreen({ settings, cfg, langId, level, onOpenSe
     const fini = repondues >= histoire.questions.length;
     const sc = scoreHistoire(histoire, reponses);
     return (
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView contentContainerStyle={st.body} {...DEFILEMENT_SAISIE}>
         <Text style={ui.sectionTitle}>📖 {histoire.titre}</Text>
         <View style={ui.card}>
           <View style={ui.chipRow}>
@@ -319,7 +320,7 @@ export default function ExercisesScreen({ settings, cfg, langId, level, onOpenSe
     if (!p) {
       const sc = scoreTrous(resultats);
       return (
-        <ScrollView contentContainerStyle={st.body}>
+        <ScrollView contentContainerStyle={st.body} {...DEFILEMENT_SAISIE}>
           <View style={ui.card}>
             <Text style={st.sentence}>Texte à trous terminé ! 🎉</Text>
             <Text style={st.scoreLine}>{sc.justes} / {sc.total} formes justes</Text>
@@ -336,7 +337,7 @@ export default function ExercisesScreen({ settings, cfg, langId, level, onOpenSe
     const r = resultats[index];
     const [avant, apres] = p.phrase.split(TROU);
     return (
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView contentContainerStyle={st.body} {...DEFILEMENT_SAISIE}>
         <Text style={ui.sectionTitle}>Texte à trous — phrase {index + 1} / {trous.length}</Text>
         <View style={ui.card}>
           <Text style={[st.sentence, cfg.rtl && st.rtl]}>
@@ -384,7 +385,7 @@ export default function ExercisesScreen({ settings, cfg, langId, level, onOpenSe
     const done = scores.filter(s => s !== undefined);
     const avg = done.length ? Math.round(done.reduce((a, b) => a + b, 0) / done.length) : 0;
     return (
-      <ScrollView contentContainerStyle={st.body}>
+      <ScrollView contentContainerStyle={st.body} {...DEFILEMENT_SAISIE}>
         <View style={ui.card}>
           <Text style={st.sentence}>Série terminée ! 🎉</Text>
           <Text style={st.scoreLine}>Score moyen : {avg} %</Text>
@@ -396,7 +397,7 @@ export default function ExercisesScreen({ settings, cfg, langId, level, onOpenSe
 
   const g = feedback?.grade;
   return (
-    <ScrollView contentContainerStyle={st.body}>
+    <ScrollView contentContainerStyle={st.body} {...DEFILEMENT_SAISIE}>
       <Text style={ui.sectionTitle}>
         {kind === "dictee" ? "Dictée" : "Prononciation"} — phrase {index + 1} / {sentences.length}
       </Text>

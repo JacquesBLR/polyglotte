@@ -5,6 +5,57 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) — versionnag
 [sémantique](https://semver.org/lang/fr/). Les tags git correspondants sont posés via les
 Releases GitHub (commit de chaque version indiqué ci-dessous).
 
+## [2.0.0-beta.48] — 2026-12-25
+
+### Added
+- **L'app iPhone et iPad existe pour de bon** (#134). Le code de `app/` visait iOS depuis la
+  version 2, mais n'avait jamais été compilé ni lancé en natif. Il compile désormais avec
+  Xcode 27 sur le MacBook Air et tourne sur iPhone et iPad simulés (iOS 27), ainsi que sur
+  les machines de GitHub (Xcode 26, iOS 26).
+- **Outils du build natif dans `ios/`**. `outils/synchro.sh` copie le projet du DGX vers le
+  MacBook et le prépare, `outils/construire.sh` compile, `outils/essais.sh` rejoue une
+  séance sur un simulateur sans fenêtre. Ils n'allument qu'un simulateur à la fois,
+  l'éteignent en sortant et attendent la fin d'une mesure en cours sur le MacBook.
+- **Essais d'écran** (`ios/Essais/`, XCUITest). Trois parcours pilotent l'app comme un
+  doigt, contre le vrai serveur : une conversation complète jusqu'au résumé de session, le
+  tour des écrans (réglages, grammaire, exercices, progrès, parcours) et le micro. Une
+  image de chaque étape est gardée.
+- **Installation sur appareil par double-clic** : `ios/Installer Polyglotte.command`,
+  iPhone ou iPad branché au MacBook, signé par le compte développeur déjà connu de Xcode.
+  Notice dans `ios/INSTALLER.md`. Aucun compte Expo n'est nécessaire.
+- **Intégration continue**. `ci.yml` construit le bundle JavaScript iOS à chaque demande de
+  fusion : un import qui n'existe pas en natif y échoue en une minute. `ios-simulateur.yml`
+  compile l'app et la lance sur iPhone et iPad simulés quand les fichiers natifs changent,
+  ou à la demande. Il dure une demi-heure et n'est pas un préalable à la fusion.
+
+### Fixed
+Défauts de l'app native, trouvés par les essais d'écran. La version web ne change pas.
+- **Le clavier recouvrait le champ de saisie** de la conversation : on écrivait sans voir.
+  L'écran se resserre au-dessus du clavier, et le fil se ferme en le faisant glisser.
+- **L'en-tête et le bas d'écran ignoraient l'appareil** : hauteur figée en haut, rien en
+  bas, donc des boutons sous la barre d'accueil. Les marges sont lues sur l'appareil
+  (`app/ui/zones.native.js`). Le web garde ses règles CSS (`zones.web.js`).
+- **Le micro restait sur « Je t'écoute… »** quand iOS ne reconnaissait rien : il le signale
+  par un événement `nomatch` que l'app n'écoutait pas. Le bouton revient à l'état de repos
+  avec le message « rien entendu ».
+- **Écran noir sous iOS 27** : Xcode 27 exige le cycle de vie par scènes, activé par
+  `expo-build-properties`.
+- **La voix du système pouvait rester muette** après une prise de micro ou en mode
+  silencieux : la session audio est remise en lecture avant chaque phrase. C'est le pendant
+  natif de #129. Aucun simulateur ne permet de l'entendre : à vérifier sur un vrai appareil.
+- L'accueil n'affiche plus « Version 2 (aperçu) » dans l'app installée.
+
+### Changed
+- Expo 57.0.34 et React Native 0.86.3, dernières versions de la série 57. Le support des
+  scènes en dépend. Ajout de `react-native-safe-area-context` et d'`expo-build-properties`.
+- `scripts/ios-simulateur.sh` devient `ios/outils/demarrage.sh`.
+
+### Reste à faire
+- Ce qu'un simulateur ne montre pas : la reconnaissance de la parole avec un vrai micro, la
+  voix en mode silencieux, les rappels de révision. À vérifier sur un appareil.
+- Les carnets de la version web ne passent pas dans l'app installée : chacune a les siens.
+- TestFlight (#37), pour installer sans câble.
+
 ## [2.0.0-beta.47] — 2026-12-23
 
 ### Fixed

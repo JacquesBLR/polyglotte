@@ -39,6 +39,9 @@ import GrammarScreen from "./ui/GrammarScreen";
 import ParcoursScreen from "./ui/ParcoursScreen";
 import ProgressScreen from "./ui/ProgressScreen";
 import SettingsModal from "./ui/SettingsModal";
+import {
+  DEFILEMENT_CONVERSATION, DEFILEMENT_SUGGESTIONS, EcranClavier, useZones, ZonesSures,
+} from "./ui/zones";
 
 const LEVELS = [
   ["debutant", "Débutant"],
@@ -51,7 +54,13 @@ const CEFR_TO_LEVEL = { A1: "debutant", A2: "debutant", B1: "intermediaire", B2:
 
 const SCREEN_TITLES = { grammar: "🧠 Grammaire", exos: "✍️ Exercices", progress: "📊 Progrès", parcours: "📚 Parcours" };
 
+// Les zones sûres se lisent dans un contexte : son fournisseur doit envelopper l'app.
 export default function App() {
+  return <ZonesSures><Polyglotte /></ZonesSures>;
+}
+
+function Polyglotte() {
+  const zones = useZones();
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [profiles, setProfiles] = useState({ list: [DEFAULT_PROFILE], current: DEFAULT_PROFILE });
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -715,9 +724,9 @@ export default function App() {
 
   if (screen === "home") {
     return (
-      <View style={st.root}>
+      <View style={[st.root, zones.fond]}>
         <StatusBar style="light" />
-        <View style={st.header} {...MARGE_HAUT}>
+        <View style={[st.header, zones.entete]} {...MARGE_HAUT}>
           <Text style={st.headerTitle}>Polyglotte</Text>
           <Pressable onPress={() => setSettingsOpen(true)}><Text style={st.headerBtn}>⚙️</Text></Pressable>
         </View>
@@ -803,9 +812,11 @@ export default function App() {
             </Pressable>
           </View>
           {!!status.text && <Text style={[ui.status, status.error && ui.statusError]}>{status.text}</Text>}
-          <Text style={st.hint}>
-            Version 2 (aperçu) — l'app complète reste disponible sur la page principale.
-          </Text>
+          {Platform.OS === "web" && (
+            <Text style={st.hint}>
+              Version 2 (aperçu) — l'app complète reste disponible sur la page principale.
+            </Text>
+          )}
         </ScrollView>
         <SettingsModal
           visible={settingsOpen}
@@ -823,9 +834,9 @@ export default function App() {
 
   if (screen !== "chat") {
     return (
-      <View style={st.root}>
+      <View style={[st.root, zones.fond]}>
         <StatusBar style="light" />
-        <View style={st.header} {...MARGE_HAUT}>
+        <View style={[st.header, zones.entete]} {...MARGE_HAUT}>
           <Pressable onPress={() => { speech.stopSpeaking(); setScreen("home"); }}>
             <Text style={st.headerBtn}>←</Text>
           </Pressable>
@@ -857,9 +868,9 @@ export default function App() {
   }
 
   return (
-    <View style={st.root}>
+    <EcranClavier style={st.root}>
       <StatusBar style="light" />
-      <View style={st.header} {...MARGE_HAUT}>
+      <View style={[st.header, zones.entete]} {...MARGE_HAUT}>
         <Pressable onPress={() => { speech.stopSpeaking(); stopMic(); setScreen("home"); }}>
           <Text style={st.headerBtn}>←</Text>
         </Pressable>
@@ -908,6 +919,7 @@ export default function App() {
         style={st.chat}
         contentContainerStyle={{ padding: 12, gap: 8 }}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+        {...DEFILEMENT_CONVERSATION}
       >
         {messages.map((m, i) => (
           <View key={i}>
@@ -1034,14 +1046,14 @@ export default function App() {
         ))}
       </ScrollView>
       {suggestions.length > 0 && (
-        <ScrollView horizontal style={st.suggestions} contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
+        <ScrollView horizontal style={st.suggestions} contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }} {...DEFILEMENT_SUGGESTIONS}>
           {suggestions.map((sgt, i) => (
             <Chip key={i} label={sgt} active={false} onPress={() => send(sgt)} />
           ))}
         </ScrollView>
       )}
       {!!status.text && <Text style={[ui.status, { paddingHorizontal: 14 }, status.error && ui.statusError]}>{status.text}</Text>}
-      <View style={st.inputRow} {...MARGE_BAS}>
+      <View style={[st.inputRow, zones.saisie]} {...MARGE_BAS}>
         <Pressable onPress={toggleMute} style={[st.roundBtn, micMuted && st.roundBtnMuted]}>
           <Text style={st.roundBtnText}>{micMuted ? "🔇" : "🔈"}</Text>
         </Pressable>
@@ -1065,7 +1077,7 @@ export default function App() {
           <Text style={st.roundBtnText}>🎤</Text>
         </Pressable>
       </View>
-    </View>
+    </EcranClavier>
   );
 }
 
@@ -1075,7 +1087,7 @@ const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg, ...(Platform.OS === "web" ? { maxWidth: 780, width: "100%", marginHorizontal: "auto" } : null) },
   header: {
     backgroundColor: C.primary,
-    paddingTop: Platform.OS === "web" ? 14 : 52,
+    paddingTop: 14, // complété par l'encoche : règle CSS sur le web, zones.entete en natif
     paddingBottom: 14,
     paddingHorizontal: 16,
     flexDirection: "row",

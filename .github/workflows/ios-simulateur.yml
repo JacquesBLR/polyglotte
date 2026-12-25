@@ -3,7 +3,13 @@ name: iOS — simulateur
 # Compile l'app native pour le simulateur iOS, la lance sur un iPhone et un iPad simulés
 # et publie les captures d'écran (#134). Ni compte ni signature : un build pour simulateur
 # n'est pas signé. C'est le contrôle que la CI web ne peut pas faire — que le projet Xcode
-# se génère, compile, et que l'app démarre. La signature et TestFlight restent dans #37.
+# se génère, compile, et que l'app démarre.
+#
+# La compilation prend une demi-heure sur ce runner : le contrôle ne part donc que sur ce
+# qui touche le natif (dépendances, app.json, modules *.native.js) ou à la demande. Il
+# n'est pas un préalable à la fusion — `ci.yml` vérifie déjà, à chaque PR, que le bundle
+# JavaScript iOS se construit. Les essais d'écran complets se jouent sur le MacBook
+# (`ios/outils/essais.sh`), et l'installation sur appareil aussi (`ios/INSTALLER.md`).
 
 on:
   workflow_dispatch:
@@ -12,10 +18,8 @@ on:
       - "app/package.json"
       - "app/package-lock.json"
       - "app/app.json"
-      - "app/index.js"
-      - "app/App.js"
       - "app/**/*.native.js"
-      - "scripts/ios-simulateur.sh"
+      - "ios/outils/demarrage.sh"
       - ".github/workflows/ios-simulateur.yml"
 
 concurrency:
@@ -57,7 +61,7 @@ jobs:
         run: CI=1 npx expo run:ios --configuration Release --device generic --output ./build
 
       - name: Lancer sur iPhone et iPad
-        run: bash scripts/ios-simulateur.sh app/build captures
+        run: bash ios/outils/demarrage.sh app/build captures
 
       - uses: actions/upload-artifact@v4
         if: always()

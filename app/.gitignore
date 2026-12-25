@@ -40,5 +40,5 @@ yarn-error.*
 /ios
 /android
 
-# sortie de `expo run:ios --output ./build` (scripts/ios-simulateur.sh)
+# sortie de `expo run:ios --output ./build` (ios/outils/construire.sh, CI)
 /build

@@ -158,21 +158,40 @@ export function speak(text, opts = {}) {
   speakLocal(text, opts);
 }
 
+// Avant de parler avec la voix du système, la session audio passe en lecture. Sans cela iOS
+// coupe la voix quand l'interrupteur latéral est sur silencieux, et la laisse dans l'écouteur,
+// presque inaudible, après une écoute au micro qui a mis la session en enregistrement — le
+// pendant natif de #129. Le réglage est asynchrone : les énoncés passent par une file pour
+// sortir dans l'ordre demandé, et `lGen` périme ceux qu'une interruption a rattrapés.
+let fileLocale = Promise.resolve();
+let lGen = 0;
+
 function speakLocal(text, { ttsPrefixes = [], rate = 1, onEnd, queue = false } = {}) {
-  if (!queue) Speech.stop();
+  if (!queue) {
+    lGen++;
+    Speech.stop();
+  }
+  const gen = lGen;
   let done = false;
   const finish = () => { if (!done) { done = true; if (onEnd) onEnd(); } };
-  Speech.speak(text, {
-    language: ttsPrefixes[0] || undefined,
-    rate,
-    onDone: finish,
-    onStopped: finish,
-    onError: finish,
-  });
+  fileLocale = fileLocale
+    .then(() => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }))
+    .catch(() => { /* session indisponible : on parle quand même */ })
+    .then(() => {
+      if (gen !== lGen) { finish(); return; }
+      Speech.speak(text, {
+        language: ttsPrefixes[0] || undefined,
+        rate,
+        onDone: finish,
+        onStopped: finish,
+        onError: finish,
+      });
+    });
 }
 
 export function stopSpeaking() {
   stopRemoteSpeech();
+  lGen++;
   Speech.stop();
 }
 
@@ -242,6 +261,10 @@ function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, on
           if (event.isFinal) final = text.trim();
           else if (onInterim) onInterim(text);
         }),
+        // iOS referme l'écoute sans erreur quand il n'a rien reconnu (« nomatch ») : c'est
+        // le « no-speech » des navigateurs. Sans ce relais, l'écran restait sur « Je
+        // t'écoute… » alors que plus personne n'écoutait.
+        SR.addListener("nomatch", () => { if (onError) onError(REC_ERRORS["no-speech"]); }),
         SR.addListener("error", (event) => {
           if (event.error === "aborted") return;
           if (onError) {

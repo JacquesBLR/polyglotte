@@ -1,0 +1,9 @@
+# Produits du MacBook, refaits par les outils : jamais versionnés.
+# Local.xcconfig porte l'identifiant de l'équipe de signature.
+Local.xcconfig
+build/
+images/
+journaux/
+xcodegen/
+.sim*
+*.xcodeproj

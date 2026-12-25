@@ -10,6 +10,7 @@ import { GRAMMAR_FICHE_SCHEMA, GRAMMAR_MAP_SCHEMA } from "../core/schemas";
 import { avancementGrammaire, marqueEtudie, programmeGrammaire, sujetsEtudies } from "../core/grammaire";
 import { loadJSON, saveJSON } from "../storage";
 import { C, Chip, ui } from "./common";
+import { DEFILEMENT_SAISIE } from "./zones";
 
 // Disposition d'un arbre horizontal (racine à gauche) — même algorithme que la v1 :
 // liste plate id/parent, profondeur bornée à 3, protection contre les cycles.
@@ -181,7 +182,7 @@ export default function GrammarScreen({ settings, cfg, langId, level, cleEtudies
   };
 
   return (
-    <ScrollView contentContainerStyle={st.body}>
+    <ScrollView contentContainerStyle={st.body} {...DEFILEMENT_SAISIE}>
       <Text style={ui.sectionTitle}>Sujet ({cfg.label})</Text>
       <TextInput
         style={ui.field}
