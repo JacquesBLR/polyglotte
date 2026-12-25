@@ -94,8 +94,15 @@ archivée sous `/v1/`, l'ancien emplacement `/v2/` redirige.
 **Build iOS ([#37](../../issues/37))** — débloqué le 13/09/2026 par l'ouverture du compte
 développeur Apple. Côté code, livré en 2.0.0-beta.6 : chaîne EAS (`app/eas.json`),
 reconnaissance vocale native (`expo-speech-recognition`), serveur vocal branché en natif
-et rappels de révision locaux. Restent les étapes qui demandent les comptes : `eas init`,
-premier build de développement sur appareil, puis build de production et envoi TestFlight.
+et rappels de révision locaux.
+
+**Première compilation native le 25/12/2026** ([#134](../../issues/134), 2.0.0-beta.48) :
+l'app compile et tourne sur iPhone et iPad simulés, avec Xcode 27 sur le MacBook Air comme
+les autres apps du parc, et une séance complète s'y rejoue contre le vrai serveur
+(`ios/outils/essais.sh`). L'installation sur appareil passe par un double-clic, iPhone
+branché (`ios/INSTALLER.md`) — sans compte Expo. Restent, pour #37 : la vérification sur un
+vrai appareil de ce qu'aucun simulateur ne montre (reconnaissance de la parole, voix en mode
+silencieux), puis TestFlight pour installer sans câble.
 
 ## Après la 1.0 (pistes)
 

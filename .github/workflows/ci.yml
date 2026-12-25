@@ -46,6 +46,12 @@ jobs:
           npm ci
           CI=1 npx expo export --platform web
 
+      # Un import que seul le web sait résoudre casserait l'app native au démarrage : le
+      # bundle iOS se construit ici en quelques secondes, sans Mac (#134).
+      - name: Construire le bundle JavaScript iOS
+        working-directory: app
+        run: CI=1 npx expo export --platform ios --output-dir "$RUNNER_TEMP/bundle-ios"
+
       - name: Vérifier les chemins d'actifs de la v2
         run: |
           test -f app/dist/index.html

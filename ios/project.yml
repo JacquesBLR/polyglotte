@@ -1,0 +1,23 @@
+# Projet Xcode des essais d'écran, engendré par XcodeGen : ne jamais éditer le .xcodeproj, il
+# n'est pas versionné. Il ne contient que le lot d'essais : l'app, elle, sort d'`expo prebuild`
+# (app/ios, jamais versionné non plus) et les essais la pilotent par son identifiant.
+name: PolyglotteEssais
+options:
+  deploymentTarget: { iOS: "16.4" }
+  createIntermediateGroups: true
+  developmentLanguage: fr
+schemes:
+  Essais:
+    build: { targets: { Essais: [test] } }
+    test: { config: Debug, targets: [Essais] }
+targets:
+  Essais:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Essais]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jacquesblr.polyglotte.essais
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: true
+        TARGETED_DEVICE_FAMILY: "1,2"

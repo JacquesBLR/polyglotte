@@ -5,6 +5,94 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) — versionnag
 [sémantique](https://semver.org/lang/fr/). Les tags git correspondants sont posés via les
 Releases GitHub (commit de chaque version indiqué ci-dessous).
 
+## [2.0.0-beta.48] — 2026-12-25
+
+### Added
+- **L'app iPhone et iPad existe pour de bon** (#134). Le code de `app/` visait iOS depuis la
+  version 2, mais n'avait jamais été compilé ni lancé en natif. Il compile désormais avec
+  Xcode 27 sur le MacBook Air et tourne sur iPhone et iPad simulés (iOS 27), ainsi que sur
+  les machines de GitHub (Xcode 26, iOS 26).
+- **Outils du build natif dans `ios/`**. `outils/synchro.sh` copie le projet du DGX vers le
+  MacBook et le prépare, `outils/construire.sh` compile, `outils/essais.sh` rejoue une
+  séance sur un simulateur sans fenêtre. Ils n'allument qu'un simulateur à la fois,
+  l'éteignent en sortant, attendent la fin d'une mesure de mac-pilote en cours sur le
+  MacBook et posent leur propre témoin d'occupation.
+- **Essais d'écran** (`ios/Essais/`, XCUITest). Quatre parcours pilotent l'app comme un
+  doigt, contre le vrai serveur : une conversation complète jusqu'au résumé de session, le
+  tour des écrans (réglages, grammaire, exercices, progrès, parcours), le micro, puis le
+  micro lecture à voix haute coupée. Une image de chaque étape et le journal de l'app sont
+  gardés.
+- **Installation sur appareil par double-clic** : `ios/Installer Polyglotte.command`,
+  iPhone ou iPad branché au MacBook, signé par le compte développeur déjà connu de Xcode.
+  Notice dans `ios/INSTALLER.md`. Aucun compte Expo n'est nécessaire.
+- **Intégration continue**. `ci.yml` construit le bundle JavaScript iOS à chaque demande de
+  fusion : un import qui n'existe pas en natif y échoue en une minute. `ios-simulateur.yml`
+  compile l'app et la lance sur iPhone et iPad simulés quand les fichiers natifs changent,
+  ou à la demande. Il dure une demi-heure et n'est pas un préalable à la fusion.
+
+### Fixed
+Défauts de l'app native, trouvés par les essais d'écran. La version web ne change pas.
+- **Le clavier recouvrait le champ de saisie** de la conversation : on écrivait sans voir.
+  L'écran se resserre au-dessus du clavier, et le fil se ferme en le faisant glisser.
+- **L'en-tête et le bas d'écran ignoraient l'appareil** : hauteur figée en haut, rien en
+  bas, donc des boutons sous la barre d'accueil. Les marges sont lues sur l'appareil
+  (`app/ui/zones.native.js`). Le web garde ses règles CSS (`zones.web.js`).
+- **Le micro restait sur « Je t'écoute… »** quand iOS ne reconnaissait rien : il le signale
+  par un événement `nomatch` que l'app n'écoutait pas. Le bouton revient à l'état de repos
+  avec le message « rien entendu ».
+- **Écran noir sous iOS 27** : Xcode 27 exige le cycle de vie par scènes, activé par
+  `expo-build-properties`.
+- **La voix du serveur vocal n'était jamais jouée.** Le fichier audio reçu était écrit par
+  un appel qui n'existe pas dans Expo 57 (`writeBytes`, réservé aux fichiers ouverts) :
+  chaque phrase levait une erreur et retombait en silence sur la voix du système. Le
+  catalan était donc lu par la voix de l'iPhone, et le suisse allemand ou le tunisien par
+  une voix d'une autre langue. Le fichier est écrit par `write`.
+- **La voix ne se taisait pas à l'ouverture du micro** : le lecteur était retiré sans être
+  mis en pause, la phrase en cours allait jusqu'au bout.
+- **La voix du système pouvait rester muette** après une prise de micro ou en mode
+  silencieux : la session audio est remise en lecture avant chaque phrase. C'est le pendant
+  natif de #129. Les réglages de session passent par une file : un passage en lecture en
+  attente ne peut plus tomber après l'ouverture du micro.
+- **Le micro du serveur vocal ne pouvait pas transcrire** (suisse allemand, tunisien).
+  L'enregistrement partait sous une forme que le `fetch` d'Expo refuse (`{ uri, name,
+  type }`) : l'élève aurait lu « Unsupported FormDataPart implementation » à chaque essai.
+  Il part comme fichier d'`expo-file-system`. Rejoué contre le vrai serveur avec la
+  conversion d'Expo elle-même : trois transcriptions exactes sur trois.
+- **Couper la parole au tuteur pouvait retirer la session audio au micro** : `expo-audio`
+  désactive la session 100 ms après chaque pause. Le lecteur la garde active
+  (`keepAudioSessionActive`).
+- **Deux appuis rapprochés sur le micro** ouvraient deux écoutes, dont une sans personne
+  pour recevoir son résultat, ou deux enregistreurs, dont un jamais arrêté. Le second appui
+  est ignoré tant que le micro s'ouvre.
+- **Une requête de voix périmée qui échouait après coup** détruisait la lecture en cours et
+  bloquait la file des phrases. Un nouvel énoncé fait aussi taire la voix du système restée
+  en attente.
+- L'accueil n'affiche plus « Version 2 (aperçu) » dans l'app installée.
+
+### Changed
+- Expo 57.0.34 et React Native 0.86.3, dernières versions de la série 57. Le support des
+  scènes en dépend. Ajout de `react-native-safe-area-context` et d'`expo-build-properties`.
+- `scripts/ios-simulateur.sh` devient `ios/outils/demarrage.sh`.
+- **Tests du module vocal natif** (`tests/voix-native.test.mjs`, 12 cas). Il n'en avait
+  aucun. Les modules natifs y sont simulés d'après les paquets installés, relus dans
+  `node_modules` : un appel qui n'existe pas dans le vrai paquet y échoue.
+
+### Reste à faire
+- **Le micro et les voix n'ont pas été rejoués dans l'app après leurs correctifs.** Le
+  matin du 25/12, l'écoute s'ouvrait sur le simulateur. Depuis 13 h 39, l'audio simulé du
+  MacBook ne tourne plus : le Mac démarre bien l'entrée-sortie audio, mais le simulateur
+  n'en reçoit aucun cycle, et iOS arrête l'app au premier accès au micro (`RPC timeout.
+  Apparently deadlocked`). Toute version de l'app s'arrête là, y compris avec le code
+  d'origine (essai comparatif), machine chargée ou au repos. Les correctifs de voix et de
+  micro sont couverts par les tests du module, mais restent à vérifier à l'oreille sur un
+  appareil, ou sur le simulateur une fois l'audio du MacBook rétabli (`outils/essais.sh
+  iphone test3Micro test4MicroSansVoix`).
+- Points de la relecture du module vocal laissés ouverts, à trancher sur un appareil (#137).
+- Ce qu'un simulateur ne montre jamais : la reconnaissance de la parole avec un vrai micro,
+  la voix en mode silencieux, les rappels de révision.
+- Les carnets de la version web ne passent pas dans l'app installée : chacune a les siens.
+- TestFlight (#37), pour installer sans câble.
+
 ## [2.0.0-beta.47] — 2026-12-23
 
 ### Fixed

@@ -10,6 +10,7 @@ import { REMINDERS_SUPPORTED } from "../notify/notify";
 import { DEFAULT_PROFILE } from "../storage";
 import { forceUpdate } from "../pwa/pwa";
 import { C, Chip, MARGE_BAS_FEUILLE, ui } from "./common";
+import { DEFILEMENT_SAISIE, useZones } from "./zones";
 
 // Version complète, injectée par app.json (extra.version) et contrôlée en CI comme
 // identique à celle du package.json (#61) : un numéro qui mentirait serait pire que pas
@@ -22,6 +23,7 @@ export default function SettingsModal({
   visible, settings, profiles, onClose, onSave,
   onSwitchProfile, onAddProfile, onDeleteProfile,
 }) {
+  const zones = useZones();
   const [draft, setDraft] = useState(settings);
   const [newProfile, setNewProfile] = useState("");
   const [adding, setAdding] = useState(false);
@@ -89,8 +91,8 @@ export default function SettingsModal({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={st.overlay}>
-        <View style={st.card} {...MARGE_BAS_FEUILLE}>
-          <ScrollView contentContainerStyle={{ gap: 10 }}>
+        <View style={[st.card, zones.feuille]} {...MARGE_BAS_FEUILLE}>
+          <ScrollView contentContainerStyle={{ gap: 10 }} {...DEFILEMENT_SAISIE}>
             <Text style={st.title}>⚙️ Réglages</Text>
 
             <Text style={ui.sectionTitle}>Profil</Text>

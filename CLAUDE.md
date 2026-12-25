@@ -16,6 +16,14 @@ fier à sa connaissance d'Expo. (Cette règle était portée par `app/AGENTS.md`
 l'outillage Expo ; elle vit désormais ici pour que tout agent la voie depuis la racine.
 Elle ne s'applique **pas** à la webapp statique.)
 
+## Build iOS — sur le MacBook Air, par `ios/outils/`
+
+L'app native se compile sur le MacBook Air (`ssh macbook`, Xcode 27), jamais sur le DGX ni
+le Mac mini. Tout passe par `ios/outils/` (`synchro.sh` depuis le DGX, puis `construire.sh`
+et `essais.sh` sur le MacBook) : ne pas lancer `xcodebuild` ni démarrer un simulateur à la
+main. « Ça marche en natif » se prouve par les images d'`essais.sh`, pas par une compilation
+réussie. Détail dans le README, section « Application iOS ».
+
 ## Le tuteur sans API
 
 Le principe économique du projet : la conversation passe par **l'abonnement Claude**,
