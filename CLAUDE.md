@@ -16,6 +16,13 @@ fier à sa connaissance d'Expo. (Cette règle était portée par `app/AGENTS.md`
 l'outillage Expo ; elle vit désormais ici pour que tout agent la voie depuis la racine.
 Elle ne s'applique **pas** à la webapp statique.)
 
+Un appel à un module natif se vérifie dans le paquet installé (`app/node_modules/<paquet>/` :
+ses types `build/*.d.ts` et sa source `ios/`), pas de mémoire. Deux appels de
+`app/speech/speech.native.js` écrits de mémoire échouaient à chaque fois sur un iPhone
+(`File.writeBytes`, une pièce jointe `{ uri, name, type }` passée au `fetch` d'Expo), et rien
+ne l'a montré avant la première exécution réelle. `tests/voix-native.test.mjs` simule ces
+modules d'après la source installée : tout nouvel appel natif s'y ajoute de la même façon.
+
 ## Build iOS — sur le MacBook Air, par `ios/outils/`
 
 L'app native se compile sur le MacBook Air (`ssh macbook`, Xcode 27), jamais sur le DGX ni
