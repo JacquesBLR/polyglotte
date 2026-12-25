@@ -289,31 +289,39 @@ l'app depuis une autre adresse (une IP de LAN, par exemple), ajoute-la là.
 > ⚠️ Ce relais ne porte **aucune authentification** : il hérite de celle du réseau sur
 > lequel il est exposé. Ne l'expose pas sur l'internet public.
 
-## Application iOS (TestFlight)
+## Application iOS (iPhone et iPad)
 
-L'app native se construit avec **EAS Build** (dans le cloud d'Expo — aucun Mac requis) ;
-`app/eas.json` contient les profils. Il faut un compte Expo (gratuit) et un compte
-développeur Apple.
+L'app native se construit sur le **MacBook Air** avec Xcode 27, comme les autres apps du
+parc : c'est lui qui porte Xcode et l'équipe de signature. Rien ne se compile sur le DGX ni
+sur le Mac mini. Le projet Xcode n'est pas versionné — `expo prebuild` le refait à partir
+de `app/app.json` — et les outils vivent dans `ios/`.
 
 ```sh
-cd app
-npm install -g eas-cli      # ou npx eas-cli@latest à chaque commande
-npx eas login               # compte Expo
-npx eas init                # relie le projet (écrit extra.eas.projectId dans app.json)
-
-# 1. Build de développement, à installer sur ton iPhone/iPad pour développer.
-#    Indispensable : la reconnaissance vocale native n'existe pas dans Expo Go.
-npx eas device:create       # enregistre l'appareil (ad hoc)
-npx eas build -p ios --profile development
-
-# 2. Build de production, puis envoi sur TestFlight.
-npx eas build -p ios --profile production
-npx eas submit -p ios --latest
+ios/outils/synchro.sh                       # DGX → MacBook : copie, npm ci, expo prebuild, pods
+ssh macbook 'cd ~/Developer/polyglotte-ios && outils/construire.sh'       # app pour simulateur
+ssh macbook 'cd ~/Developer/polyglotte-ios && outils/essais.sh iphone'    # ou : ipad
 ```
 
-Au premier build, EAS propose de se connecter à Apple et crée seul les certificats, le
-profil de provisionnement et l'app dans App Store Connect. Les identifiants de soumission
-(`appleId`, `ascAppId`, `appleTeamId`) se renseignent dans `app/eas.json`.
+`outils/essais.sh` rejoue une vraie séance sur un simulateur sans fenêtre (conversation avec
+le tuteur, réglages, écrans, micro). Il range une image de chaque étape dans `images/` et
+le journal de l'app dans `journaux/` : c'est là que se lit un plantage. On peut ne jouer que
+certains essais (`outils/essais.sh iphone test3Micro`) et les répéter (`REPETITIONS=3`).
+Quand seuls des fichiers JavaScript ont changé, `ios/outils/synchro.sh copie` évite de
+réinstaller les dépendances.
+
+Le MacBook est partagé avec le banc de mesure de mac-pilote. Les outils attendent la fin
+d'une mesure en cours (`~/.mac-pilote-vm/MESURE-EN-COURS`), posent leur propre témoin
+(`.essais-en-cours`) le temps d'une compilation ou d'un essai, et n'allument qu'un
+simulateur à la fois. Passer par eux : ne jamais lancer `xcodebuild` ou un simulateur à la
+main.
+
+**Installer sur un appareil** : brancher l'iPhone ou l'iPad au MacBook, double-cliquer sur
+`Installer Polyglotte.command` — notice dans [`ios/INSTALLER.md`](ios/INSTALLER.md). La
+signature est celle du compte développeur Apple déjà connu de Xcode ; aucun compte Expo
+n'est nécessaire. L'app installée a ses propres carnets, distincts de ceux de la version web.
+
+**TestFlight** (#37) reste à faire : `app/eas.json` en garde les profils. C'est la voie pour
+installer sans câble et recevoir les mises à jour.
 
 **Spécificités natives** : reconnaissance vocale système (`SFSpeechRecognizer`), serveur
 vocal pour les langues au support partiel, et **rappels de révision** — une notification
@@ -334,6 +342,8 @@ du site) et la **v1** gelée (statique, archivée sous `/v1/`).
 | `app/speech/` | Abstraction vocale, une implémentation par plateforme (`.web.js` / `.native.js`) : moteurs du système ou serveur vocal |
 | `app/notify/`, `app/export/`, `app/pwa/` | Mêmes couches par plateforme : rappels locaux, export de fichier, service worker |
 | `app/ui/` | Écrans grammaire, exercices, progrès et réglages |
+| `app/ui/zones.*.js` | Zones sûres et clavier : marges lues sur l'appareil en natif, règles CSS sur le web |
+| `ios/` | Outils du build natif sur le MacBook : synchronisation, compilation, essais d'écran, installateur |
 | `app/eas.json` | Profils de build et de soumission EAS (iOS) |
 | `serveur-vocal/` | Service FastAPI optionnel : `/stt` (faster-whisper) et `/tts` (voix Piper) |
 
