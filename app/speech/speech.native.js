@@ -84,7 +84,7 @@ function disposeCurrent() {
   if (!rCurrent) return;
   const { player, file, sub } = rCurrent;
   rCurrent = null;
-  try { sub.remove(); } catch (_) { /* déjà retiré */ }
+  try { sub.remove(); } catch (_) { /* déjà retiré, ou pas encore posé */ }
   // `remove()` ne fait que rayer le lecteur du registre natif : sans `pause()`, la phrase en
   // cours continuait jusqu'au bout, par-dessus le micro qui venait de s'ouvrir.
   try { player.pause(); } catch (_) { /* déjà libéré */ }
@@ -139,17 +139,22 @@ async function pumpRemote() {
       try { file.delete(); } catch (_) { /* déjà supprimé */ }
       return;
     }
-    const player = createAudioPlayer(file.uri);
+    // `keepAudioSessionActive` : sans lui, expo-audio désactive la session 100 ms après
+    // chaque pause et chaque fin de phrase. Couper la parole au tuteur en touchant le micro
+    // la retirait donc au micro qui s'ouvrait juste derrière.
+    const player = createAudioPlayer(file.uri, { keepAudioSessionActive: true });
+    rCurrent = { player, file, sub: null };
     player.setPlaybackRate(job.opts.rate || 1);
-    const sub = player.addListener("playbackStatusUpdate", (status) => {
+    rCurrent.sub = player.addListener("playbackStatusUpdate", (status) => {
       if (status.didJustFinish) { disposeCurrent(); done(false); }
       else if (status.error) { disposeCurrent(); done(true); }
     });
-    rCurrent = { player, file, sub };
     player.play();
   } catch (_) {
-    disposeCurrent();
-    if (file) { try { file.delete(); } catch (__) { /* jamais créé */ } }
+    // Une requête périmée qui échoue après coup ne doit pas détruire la lecture qui l'a
+    // remplacée : celle-ci ne se terminerait jamais et la file resterait bloquée.
+    if (gen === rGen) disposeCurrent();
+    if (file) { try { file.delete(); } catch (__) { /* jamais créé, ou déjà supprimé */ } }
     done(true); // serveur injoignable ou pas de voix : repli
   }
 }
@@ -170,10 +175,9 @@ export function onVoicesChanged(_cb) {
 // partiel quand il est configuré ; voix système sinon.
 export function speak(text, opts = {}) {
   if (remoteActive(opts)) {
-    if (!opts.queue) {
-      stopRemoteSpeech();
-      Speech.stop();
-    }
+    // Tout couper, voix du système comprise : un repli resté en attente du réglage de
+    // session parlerait sinon par-dessus le nouvel énoncé.
+    if (!opts.queue) stopSpeaking();
     rQueue.push({ text, opts });
     pumpRemote();
     return;
@@ -240,6 +244,10 @@ export function recognitionAvailable() {
   }
 }
 
+// Délai au-delà duquel une ouverture du micro restée sans nouvelles ne bloque plus un
+// nouvel appui.
+const OUVERTURE_MAX_MS = 3000;
+
 // Retourne { start(), stop() } ou null si la reconnaissance n'est pas disponible.
 export function createRecognizer(opts) {
   if (remoteActive(opts)) return createRemoteRecognizer(opts) || createLocalRecognizer(opts);
@@ -257,6 +265,12 @@ function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, on
   if (!SR || !recognitionAvailable()) return null;
   let subs = [];
   let final = "";
+  // Heure de l'appui, jusqu'à la première nouvelle du système (« start », « error » ou
+  // « end »). Un second appui dans cet intervalle relançait l'écoute : iOS clôt alors la
+  // première, et ce « end » retirait les écouteurs de la seconde, qui tournait sans que
+  // personne ne reçoive son résultat. Une heure plutôt qu'un drapeau : si le système ne
+  // donnait jamais de nouvelles, le micro redeviendrait utilisable de lui-même.
+  let ouverture = 0;
 
   const cleanup = () => {
     for (const s of subs) { try { s.remove(); } catch (_) { /* déjà retiré */ } }
@@ -265,16 +279,20 @@ function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, on
 
   return {
     async start() {
+      if (Date.now() - ouverture < OUVERTURE_MAX_MS) return;
+      ouverture = Date.now();
       stopSpeaking();
       cleanup();
       final = "";
-      const perm = await SR.requestPermissionsAsync();
-      if (!perm.granted) {
+      let perm = null;
+      try { perm = await SR.requestPermissionsAsync(); } catch (_) { /* traité comme un refus */ }
+      if (!perm || !perm.granted) {
+        ouverture = 0;
         if (onError) onError(REC_ERRORS["not-allowed"]);
         return;
       }
       subs = [
-        SR.addListener("start", () => { if (onStart) onStart(); }),
+        SR.addListener("start", () => { ouverture = 0; if (onStart) onStart(); }),
         SR.addListener("result", (event) => {
           const text = event.results?.[0]?.transcript || "";
           if (!text) return;
@@ -286,6 +304,7 @@ function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, on
         // t'écoute… » alors que plus personne n'écoutait.
         SR.addListener("nomatch", () => { if (onError) onError(REC_ERRORS["no-speech"]); }),
         SR.addListener("error", (event) => {
+          ouverture = 0;
           if (event.error === "aborted") return;
           if (onError) {
             onError(REC_ERRORS[event.error]
@@ -295,6 +314,7 @@ function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, on
         // Sur iOS, le résultat final n'arrive qu'une fois la session terminée :
         // on n'envoie le tour qu'à la fermeture, jamais deux fois.
         SR.addListener("end", () => {
+          ouverture = 0;
           cleanup();
           if (onEnd) onEnd();
           if (final && onResult) onResult(final);
@@ -305,6 +325,7 @@ function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, on
         await reglerSession(true);
         SR.start({ lang, interimResults: true, continuous: false, addsPunctuation: true });
       } catch (_) {
+        ouverture = 0;
         cleanup();
         if (onError) onError("La reconnaissance vocale n'a pas démarré. Tu peux écrire ta réponse.");
         if (onEnd) onEnd();
@@ -345,25 +366,34 @@ const REC_OPTIONS = Platform.select({
 // l'audio au serveur vocal, la transcription revient en un seul tour.
 function createRemoteRecognizer({ lang, onStart, onInterim, onResult, onError, onEnd }) {
   let recorder = null;
+  // `recorder` n'est connu qu'après trois attentes : sans ce témoin, deux appuis rapprochés
+  // ouvraient deux enregistreurs, dont le premier n'était jamais arrêté.
+  let ouverture = false;
 
   return {
     async start() {
-      if (recorder) return;
-      stopSpeaking();
-      const perm = await requestRecordingPermissionsAsync();
-      if (!perm.granted) {
-        if (onError) onError(REC_ERRORS["not-allowed"]);
-        return;
-      }
+      if (recorder || ouverture) return;
+      ouverture = true;
       try {
-        await reglerSession(true);
-        recorder = new AudioModule.AudioRecorder(REC_OPTIONS);
-        await recorder.prepareToRecordAsync();
-        recorder.record();
-      } catch (_) {
-        recorder = null;
-        if (onError) onError(REC_ERRORS["audio-capture"]);
-        return;
+        stopSpeaking();
+        let perm = null;
+        try { perm = await requestRecordingPermissionsAsync(); } catch (_) { /* traité comme un refus */ }
+        if (!perm || !perm.granted) {
+          if (onError) onError(REC_ERRORS["not-allowed"]);
+          return;
+        }
+        try {
+          await reglerSession(true);
+          const rec = new AudioModule.AudioRecorder(REC_OPTIONS);
+          await rec.prepareToRecordAsync();
+          rec.record();
+          recorder = rec;
+        } catch (_) {
+          if (onError) onError(REC_ERRORS["audio-capture"]);
+          return;
+        }
+      } finally {
+        ouverture = false;
       }
       if (onStart) onStart();
       if (onInterim) onInterim("parle, puis retouche le micro pour envoyer");
@@ -384,9 +414,15 @@ function createRemoteRecognizer({ lang, onStart, onInterim, onResult, onError, o
         return;
       }
       if (onInterim) onInterim("transcription en cours…");
+      let fichier = null;
       try {
+        // Le `fetch` d'Expo ne prend pas la forme `{ uri, name, type }` de React Native
+        // (« Unsupported FormDataPart implementation ») : il lui faut une pièce qui sache
+        // rendre ses octets. Le `File` d'expo-file-system le fait, et porte son nom — sans
+        // nom de fichier, le serveur ne reconnaîtrait pas un téléversement.
+        fichier = new File(uri);
         const fd = new FormData();
-        fd.append("file", { uri, name: "audio.m4a", type: "audio/m4a" });
+        fd.append("file", fichier);
         fd.append("lang", lang || "");
         const resp = await fetch(remote.url + "/stt", { method: "POST", body: fd });
         if (!resp.ok) throw new Error(`Serveur vocal : erreur ${resp.status}.`);
@@ -396,7 +432,7 @@ function createRemoteRecognizer({ lang, onStart, onInterim, onResult, onError, o
       } catch (err) {
         if (onError) onError(err.message || "Serveur vocal injoignable.");
       } finally {
-        try { new File(uri).delete(); } catch (_) { /* déjà supprimé */ }
+        try { (fichier || new File(uri)).delete(); } catch (_) { /* déjà supprimé */ }
       }
     },
   };
