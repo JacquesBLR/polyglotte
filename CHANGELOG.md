@@ -7,7 +7,8 @@ Releases GitHub (commit de chaque version indiqué ci-dessous).
 
 ## [2.0.0-beta.50] — 2026-12-26
 
-Voix de l'app native ([#140](../../issues/140)).
+Voix de l'app native ([#140](../../issues/140)) et installation sur iPhone
+([#142](../../issues/142)).
 
 ### Added
 - **Quand la reconnaissance vocale d'Apple échoue, le micro du serveur vocal prend la suite.**
@@ -32,6 +33,14 @@ Voix de l'app native ([#140](../../issues/140)).
 - **« Répéter » n'envoyait rien avec le micro du serveur**, sur le web comme dans l'app :
   ce micro attend un second appui, et la puce ne le transmettait pas. Retoucher la réplique
   en cours clôt maintenant l'écoute.
+- **L'installateur ne pouvait pas signer l'app pour un iPhone.** `expo-notifications` inscrit
+  d'office le droit « push » (`aps-environment`), que le profil générique de l'équipe — celui
+  qui signe les autres apps du parc — ne couvre pas : la construction s'arrêtait sur « doesn't
+  include the aps-environment entitlement ». L'app ne programme que des rappels locaux, qui
+  n'ont pas besoin de ce droit : le greffon `app/plugins/sans-push.js` le retire. Le défaut
+  datait de beta.48, où l'installateur n'avait été essayé que sans signature (`ESSAI=1`).
+- L'installateur dit quoi faire quand le Mac refuse de signer (lancement à distance), et ne
+  montre plus un extrait de code source à la place des erreurs.
 - L'essai d'écran lisait la ligne d'état en deux temps et échouait quand elle s'effaçait
   entre les deux.
 
@@ -43,6 +52,10 @@ Voix de l'app native ([#140](../../issues/140)).
   même que dans la passe réussie, la cause (sans doute le trajet haut-parleurs → micro du
   banc d'essai) n'est pas établie.
 - Web : « Répéter » en suisse allemand envoie au second appui et affiche la note.
+- Installation : avec le greffon, le profil de l'équipe est accepté et la construction va
+  jusqu'à la signature. Celle-ci n'a pas pu être vérifiée par ssh (le trousseau du Mac refuse
+  hors de la session ouverte à l'écran) : l'installation sur l'iPhone reste à constater après
+  un double-clic sur l'installateur.
 - Pas encore vérifié sur un vrai appareil.
 
 ## [2.0.0-beta.49] — 2026-12-26
