@@ -9,6 +9,8 @@
 //     reconnaissance (SFSpeechRecognizer sur iOS, SpeechRecognizer sur Android) ;
 //   - serveur vocal du DGX (Whisper + Piper) pour les langues au support
 //     *partiel* quand son URL est configurée (#45), avec repli sur le système.
+// Et dans l'autre sens : quand la reconnaissance du système échoue, le micro du serveur
+// prend la suite (#140).
 //
 // expo-speech-recognition est un module natif tiers : absent de l'app Expo Go,
 // il n'existe que dans un build de développement (#37). Son chargement est donc
@@ -248,10 +250,33 @@ export function recognitionAvailable() {
 // nouvel appui.
 const OUVERTURE_MAX_MS = 3000;
 
+// Erreurs du micro du système après lesquelles celui du serveur vocal prend la suite : la
+// reconnaissance a échoué alors que l'élève a tout autorisé. « audio-capture » en est, parce
+// qu'expo-speech-recognition y range toute erreur inconnue du moteur d'Apple
+// (`handleRecognitionError`, dans sa source iOS) : le 26/12/2026, un modèle de reconnaissance
+// qui ne se chargeait pas donnait « Le micro est indisponible » alors que le micro marchait.
+// N'en sont pas : « not-allowed » (l'élève a refusé), « no-speech » (rien entendu),
+// « interrupted » et « busy » (passagers).
+const BASCULE = new Set(["audio-capture", "network", "language-not-supported", "service-not-allowed"]);
+
 // Retourne { start(), stop() } ou null si la reconnaissance n'est pas disponible.
 export function createRecognizer(opts) {
   if (remoteActive(opts)) return createRemoteRecognizer(opts) || createLocalRecognizer(opts);
-  return createLocalRecognizer(opts) || (remote.url ? createRemoteRecognizer(opts) : null);
+  // Micro du système d'abord. S'il échoue sur une erreur de BASCULE et qu'un serveur vocal
+  // est réglé, le micro du serveur s'ouvre aussitôt à sa place, et sert aussi les écoutes
+  // suivantes de ce reconnaisseur : le système n'est pas réessayé à chaque appui.
+  let secours = null;
+  const local = createLocalRecognizer(opts, () => {
+    if (!remote.url) return false;
+    secours = createRemoteRecognizer(opts);
+    secours.start();
+    return true;
+  });
+  if (!local) return remote.url ? createRemoteRecognizer(opts) : null;
+  return {
+    start: () => (secours || local).start(),
+    stop: () => (secours || local).stop(),
+  };
 }
 
 // Pendant natif de la version web : ici l'app est une vraie app, sans la limitation de
@@ -260,11 +285,16 @@ export function messageMicroIndisponible() {
   return "La reconnaissance vocale n'est pas disponible ici — écris tes réponses.";
 }
 
-function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, onEnd }) {
+// `basculer` : appelé à la fermeture d'une écoute qui a échoué sur une erreur de BASCULE ; il
+// ouvre le micro du serveur et rend vrai, ou rend faux s'il n'y a pas de serveur.
+function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, onEnd }, basculer) {
   const SR = speechRecognition();
   if (!SR || !recognitionAvailable()) return null;
   let subs = [];
   let final = "";
+  // Message d'une erreur de BASCULE, retenu jusqu'à la fermeture de l'écoute : il n'est
+  // montré que si le micro du serveur ne peut pas prendre la suite.
+  let echec = "";
   // Heure de l'appui, jusqu'à la première nouvelle du système (« start », « error » ou
   // « end »). Un second appui dans cet intervalle relançait l'écoute : iOS clôt alors la
   // première, et ce « end » retirait les écouteurs de la seconde, qui tournait sans que
@@ -284,6 +314,7 @@ function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, on
       stopSpeaking();
       cleanup();
       final = "";
+      echec = "";
       let perm = null;
       try { perm = await SR.requestPermissionsAsync(); } catch (_) { /* traité comme un refus */ }
       if (!perm || !perm.granted) {
@@ -306,19 +337,25 @@ function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, on
         SR.addListener("error", (event) => {
           ouverture = 0;
           if (event.error === "aborted") return;
-          if (onError) {
-            onError(REC_ERRORS[event.error]
-              || `Erreur du micro (${event.error}). Tu peux écrire ta réponse.`);
-          }
+          const message = REC_ERRORS[event.error]
+            || `Erreur du micro (${event.error}). Tu peux écrire ta réponse.`;
+          // Le système clôt toujours l'écoute après une erreur (« end ») : la bascule
+          // attend ce moment, où il a rendu le micro.
+          if (basculer && BASCULE.has(event.error)) echec = message;
+          else if (onError) onError(message);
         }),
         // Sur iOS, le résultat final n'arrive qu'une fois la session terminée :
         // on n'envoie le tour qu'à la fermeture, jamais deux fois.
         SR.addListener("end", () => {
           ouverture = 0;
           cleanup();
-          if (onEnd) onEnd();
-          if (final && onResult) onResult(final);
+          const entendu = final;
+          const rate = echec;
           final = "";
+          echec = "";
+          if (onEnd) onEnd();
+          if (entendu) { if (onResult) onResult(entendu); return; }
+          if (rate && !basculer() && onError) onError(rate);
         }),
       ];
       try {
@@ -339,12 +376,16 @@ function createLocalRecognizer({ lang, onStart, onInterim, onResult, onError, on
 
 // Whisper reçoit de l'AAC 16 kHz mono : assez pour la parole, léger à téléverser.
 // Options déjà aplaties par plateforme (ce que la couche native attend).
+// Sur iOS, 32 kbit/s : en 16 kHz mono, l'encodeur AAC d'Apple refuse tout débit au-dessus de
+// 48 kbit/s (mesuré le 26/12/2026 : 48 000 accepté, 56 000 refusé, erreur « !dat »). Avec les
+// 64 kbit/s d'origine, l'enregistreur ne se préparait jamais et le micro du serveur répondait
+// « Le micro est indisponible » à chaque appui, pour toutes les langues qui passent par lui.
 const REC_OPTIONS = Platform.select({
   ios: {
     extension: ".m4a",
     sampleRate: 16000,
     numberOfChannels: 1,
-    bitRate: 64000,
+    bitRate: 32000,
     outputFormat: IOSOutputFormat.MPEG4AAC,
     audioQuality: AudioQuality.HIGH,
     linearPCMBitDepth: 16,

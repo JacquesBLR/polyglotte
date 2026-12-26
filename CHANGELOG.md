@@ -5,6 +5,46 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) — versionnag
 [sémantique](https://semver.org/lang/fr/). Les tags git correspondants sont posés via les
 Releases GitHub (commit de chaque version indiqué ci-dessous).
 
+## [2.0.0-beta.50] — 2026-12-26
+
+Voix de l'app native ([#140](../../issues/140)).
+
+### Added
+- **Quand la reconnaissance vocale d'Apple échoue, le micro du serveur vocal prend la suite.**
+  Jusqu'ici l'app affichait « Le micro est indisponible. Tu peux écrire ta réponse. » et
+  l'élève n'avait plus que le clavier — alors que le micro marchait : la bibliothèque range
+  sous ce message toute erreur inconnue du moteur d'Apple. Désormais le micro du serveur
+  (Whisper) s'ouvre aussitôt à la place, avec son invite « parle, puis retouche le micro pour
+  envoyer », et sert aussi les écoutes suivantes de la séance. Pas de bascule quand l'élève a
+  refusé une autorisation, quand rien n'a été entendu, ni sans serveur vocal réglé.
+- `test6MicroBascule` rejoue cette bascule sur simulateur, où l'échec d'Apple se provoque à
+  volonté (#138) : une phrase reconnue par Apple, puis l'écoute suivante transcrite par le
+  serveur, la réponse du tuteur, et la même chose par « Répéter ».
+
+### Fixed
+- **Sur iPhone et iPad, le micro du serveur vocal ne s'ouvrait jamais.** L'app demandait un
+  enregistrement AAC 16 kHz mono à 64 kbit/s ; à cette fréquence, l'encodeur d'Apple refuse
+  tout débit au-dessus de 48 kbit/s. L'enregistreur ne se préparait pas et l'app répondait
+  « Le micro est indisponible » à chaque appui : le suisse allemand et le tunisien, qui
+  passent par ce micro, n'avaient donc pas d'oral dans l'app native. Débit ramené à
+  32 kbit/s, sans effet sur la transcription (même texte qu'avec le son d'origine). C'était
+  le premier point à vérifier de [#137](../../issues/137) ; l'essai de la bascule l'a montré.
+- **« Répéter » n'envoyait rien avec le micro du serveur**, sur le web comme dans l'app :
+  ce micro attend un second appui, et la puce ne le transmettait pas. Retoucher la réplique
+  en cours clôt maintenant l'écoute.
+- L'essai d'écran lisait la ligne d'état en deux temps et échouait quand elle s'effaçait
+  entre les deux.
+
+### Vérifié le 26/12
+- Simulateur : la bascule passe trois fois sur trois sur iPhone et une fois sur iPad ; le serveur a bien
+  reçu les enregistrements (`POST /stt`, 200) et le tuteur a répondu à la phrase transcrite.
+  Les séries complètes iPhone et iPad passent toujours. Une autre passe sur iPad a envoyé
+  un enregistrement où le serveur n'a trouvé aucune parole ; côté app la séquence est la
+  même que dans la passe réussie, la cause (sans doute le trajet haut-parleurs → micro du
+  banc d'essai) n'est pas établie.
+- Web : « Répéter » en suisse allemand envoie au second appui et affiche la note.
+- Pas encore vérifié sur un vrai appareil.
+
 ## [2.0.0-beta.49] — 2026-12-26
 
 Outils et essais de l'app native ([#138](../../issues/138)). L'app elle-même ne change pas.

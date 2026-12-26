@@ -103,6 +103,8 @@ les autres apps du parc, et une séance complète s'y rejoue contre le vrai serv
 branché (`ios/INSTALLER.md`) — sans compte Expo. Depuis le 26/12/2026 (2.0.0-beta.49,
 [#138](../../issues/138)), la boucle orale se rejoue aussi sur simulateur : une phrase jouée
 par les haut-parleurs du MacBook est entendue par l'app, reconnue, et le tuteur y répond.
+La 2.0.0-beta.50 ([#140](../../issues/140)) ouvre le micro du serveur vocal quand la
+reconnaissance d'Apple échoue, et répare ce micro sur iOS, où il ne s'ouvrait jamais.
 Restent, pour #37 : la vérification sur un vrai appareil de ce qu'aucun simulateur ne montre
 (reconnaissance sur l'appareil, voix en mode silencieux, [#137](../../issues/137)), puis
 TestFlight pour installer sans câble.

@@ -90,6 +90,7 @@ function Polyglotte() {
   // Références stables pour la session en cours (pas besoin de re-render).
   const session = useRef({ cfg: null, mode: "chat", system: "", history: [], recognizer: null, id: null, missions: { liste: [], atteintes: [] } });
   const scrollRef = useRef(null);
+  const repeteRec = useRef(null); // reconnaisseur de la répétition en cours (#95)
 
   const keys = keysFor(profiles.current);
 
@@ -639,8 +640,11 @@ function Polyglotte() {
 
   // « Répète après moi » (#95) : l'élève répète la réplique `i` du tuteur ; ce qui est entendu
   // est aligné mot à mot sur le texte, jamais envoyé au tuteur. Le recognizer est distinct de
-  // celui de la conversation et jeté après l'essai.
+  // celui de la conversation et jeté après l'essai. Retoucher la réplique en cours clôt
+  // l'écoute : c'est le seul moyen d'envoyer quand le micro est celui du serveur vocal
+  // (appuyer, parler, retoucher), ce qui arrive pour toute langue depuis la bascule (#140).
   const repeter = (i, texte) => {
+    if (repeteEnCours === i) { repeteRec.current?.stop(); return; }
     if (busy || listening || repeteEnCours !== null) return;
     const s = session.current;
     speech.primeSpeech();
@@ -673,6 +677,7 @@ function Polyglotte() {
       return;
     }
     setStatus({ text: "🎤 Répète la phrase…", error: false });
+    repeteRec.current = rec;
     rec.start();
   };
 
