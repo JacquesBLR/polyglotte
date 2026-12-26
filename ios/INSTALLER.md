@@ -27,4 +27,6 @@ s'ouvrir (la signature d'Apple expire au bout d'un an au plus).
   n'est joignable que par lui.
 - « Active le mode développeur » : **Réglages**, **Confidentialité et sécurité**,
   **Mode développeur**, redémarre, puis relance le geste 2.
+- « Le Mac n'a pas pu signer » : le fichier a été lancé à distance, ou la fenêtre du mot de
+  passe a été refusée. Refais le geste 2 toi-même, et tape le mot de passe de ta session.
 - Autre arrêt : copie à Claude les lignes affichées.

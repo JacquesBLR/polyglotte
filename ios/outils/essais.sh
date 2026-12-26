@@ -77,8 +77,10 @@ if [ -n "$PHRASE" ]; then
       'process == "coreaudiod" AND eventMessage CONTAINS "Digital Mic" AND eventMessage CONTAINS "goin"' 2>/dev/null |
       while read -r ligne; do
         case "$ligne" in [0-9][0-9][0-9][0-9]-*)
-          echo "micro du Mac ouvert à $(date +%T) : phrase jouée"
-          sleep 0.7; afplay -v "${GAIN:-1}" "$PHRASE" ;; # l'écoute s'ouvre un peu après le micro
+          echo "micro du Mac ouvert à $(date +%T)"
+          sleep 0.7 # l'écoute s'ouvre un peu après le micro
+          afplay -v "${GAIN:-1}" "$PHRASE" && echo "  phrase jouée, finie à $(date +%T)" ||
+            echo "  la phrase n'a pas pu être jouée" ;;
         esac
       done ) >"journaux/phrase-$APPAREIL.log" 2>&1 &
   GUET=$!

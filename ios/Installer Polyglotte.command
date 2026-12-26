@@ -78,9 +78,13 @@ if ! construire -destination "id=$UDID" -allowProvisioningUpdates -allowProvisio
     open "https://developer.apple.com/account"
     arret "Apple attend que tu acceptes sa nouvelle licence de développeur : la page vient de s'ouvrir. Accepte, puis relance."
   fi
-  grep -E "error:" "$JOURNAL" | sort -u | head -5
+  grep -E "error: " "$JOURNAL" | grep -vE '^ *[0-9]+ \|' | sort -u | head -5
   grep -qi "Developer Mode" "$JOURNAL" && arret "active le mode développeur : Réglages, Confidentialité et sécurité, Mode développeur. Puis relance."
   grep -qiE "no account|No Accounts" "$JOURNAL" && arret "ton compte Apple n'est pas vu : Xcode, Settings, Apple Accounts."
+  # Le trousseau ne signe que dans la session ouverte à l'écran : lancé à distance (ssh), ce
+  # fichier construit tout puis échoue ici, sur la première signature (#142).
+  grep -qE "errSecInternalComponent|User interaction is not allowed" "$JOURNAL" &&
+    arret "le Mac n'a pas pu signer. Lance ce fichier par un double-clic dans le Finder (pas à distance) ; s'il demande ton mot de passe pour « codesign », tape-le puis « Toujours autoriser »."
   arret "la construction a échoué. Copie les lignes ci-dessus à Claude."
 fi
 

@@ -183,33 +183,145 @@ final class EssaisEcran: XCTestCase {
             "sans phrase à faire entendre (PHRASE=… outils/essais.sh), personne ne parle")
         attendre(element("Polyglotte"), "l'accueil")
         ouvrirMicro(image: "19-autorisation")
-        var etats: [String] = []
-        let repliques = elements(commencantPar: "🎤 Répéter")
-        let fin = Date().addingTimeInterval(45)
-        while Date() < fin && repliques.count < 2 {
-            let e = etatMicro
-            if etats.last != e { etats.append(e); print("ESSAI · état du micro : \(e)") }
-            if e != "(rien)" && !e.hasPrefix("🎤") { break } // l'app annonce un échec du micro
-            usleep(300_000)
-        }
-        photo("20-micro-entendu")
-        if let dernier = etats.last, dernier != "(rien)", !dernier.hasPrefix("🎤") {
-            XCTFail("le micro n'a pas écouté jusqu'au bout : « \(dernier) »")
-            return
-        }
-        attendreRepliques(2, 60)
-        XCTAssertNil(erreurAffichee, "le tuteur a répondu par une erreur")
+        guard let etats = suivreEcoute(repliques: 2, image: "20-micro-entendu") else { return }
         // La phrase entendue s'affiche pendant l'écoute (🎤 « … »), puis devient la bulle de
         // l'élève. L'écoute peut finir avant que l'essai ne l'ait lue : la bulle fait alors foi.
         let entendu = etats.filter { $0.hasPrefix("🎤 «") }
         print("ESSAI · entendu : \(entendu.last ?? "(phrase non vue pendant l'écoute)")")
         if let mot = milieu["MOT"], !mot.isEmpty {
-            let bulle = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", mot)).firstMatch
-            XCTAssertTrue(entendu.contains { $0.localizedCaseInsensitiveContains(mot) } || bulle.exists,
+            XCTAssertTrue(entendu.contains { $0.localizedCaseInsensitiveContains(mot) } || textes(avec: mot).count > 0,
                 "« \(mot) » n'apparaît pas dans ce que l'app a entendu : \(entendu.last ?? "rien")")
         }
         sleep(1)
         photo("21-reponse-a-la-voix")
+    }
+
+    /// La bascule vers le serveur vocal (#140). À lancer avec une phrase, comme test5MicroEntend.
+    /// Une première phrase est reconnue par Apple ; iOS télécharge alors un modèle de
+    /// reconnaissance que le simulateur ne sait pas charger, et les écoutes suivantes d'Apple
+    /// échouent (#138). L'app ne doit pas afficher « Le micro est indisponible » : le micro du
+    /// serveur s'ouvre à la place, la phrase jouée par le MacBook est transcrite par le serveur
+    /// et le tuteur répond. Puis la même chose par « Répéter », qui note la prononciation.
+    func test6MicroBascule() throws {
+        let milieu = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(milieu["PHRASE"] != nil,
+            "sans phrase à faire entendre (PHRASE=… outils/essais.sh), personne ne parle")
+        attendre(element("Polyglotte"), "l'accueil")
+        ouvrirMicro(image: "22-autorisation")
+        guard suivreEcoute(repliques: 2, image: "23-premiere-phrase") != nil else { return }
+
+        // Tant que le modèle n'est pas arrivé, Apple écoute encore : la phrase part au tuteur et
+        // on recommence après sa réponse.
+        let repliques = elements(commencantPar: "🎤 Répéter")
+        var bascule = false
+        for essai in 1...6 where !bascule {
+            sleep(15)
+            let avant = repliques.count
+            toucher("🎤", "le micro")
+            let etat = attendreMicroDuServeur()
+            if etat.contains("retouche le micro") { bascule = true; break }
+            if etat.localizedCaseInsensitiveContains("indisponible") {
+                photo("24-micro-du-serveur")
+                XCTFail("pas de bascule : l'app affiche « \(etat) »")
+                return
+            }
+            print("ESSAI · écoute n° \(essai + 1) : pas de bascule, Apple écoute encore")
+            let fin = Date().addingTimeInterval(60)
+            while repliques.count == avant && !etatMicro.contains("rien entendu") && Date() < fin { usleep(500_000) }
+        }
+        photo("24-micro-du-serveur")
+        XCTAssertTrue(bascule, "la reconnaissance d'Apple n'a jamais échoué : rien à basculer")
+        XCTAssertNil(erreurAffichee, "une erreur est affichée pendant la bascule")
+
+        // Le micro du serveur n'entend pas la fin de la phrase tout seul : on laisse le MacBook
+        // la jouer, puis on retouche le micro pour l'envoyer.
+        let mot = milieu["MOT"] ?? ""
+        let vusAvant = mot.isEmpty ? 0 : textes(avec: mot).count
+        let avant = repliques.count
+        sleep(8)
+        toucher("🎤", "le micro, pour envoyer")
+        // Ce que l'app dit de l'envoi : « transcription en cours… », puis la bulle de l'élève, ou
+        // un refus du serveur (« rien entendu », « Serveur vocal : erreur… »).
+        var suite = ""
+        let limite = Date().addingTimeInterval(120)
+        while repliques.count <= avant && Date() < limite {
+            let e = etatMicro
+            if e != suite { suite = e; print("ESSAI · après l'envoi : \(e)") }
+            if e.contains("rien entendu") || e.localizedCaseInsensitiveContains("serveur vocal") { break }
+            usleep(500_000)
+        }
+        if repliques.count <= avant {
+            photo("25-transcrit-par-le-serveur")
+            XCTFail("le serveur n'a pas rendu la phrase : l'app affiche « \(suite) »")
+            return
+        }
+        XCTAssertNil(erreurAffichee, "le tuteur a répondu par une erreur")
+        if !mot.isEmpty {
+            let vus = textes(avec: mot)
+            print("ESSAI · textes avec « \(mot) » : \(vus.allElementsBoundByIndex.map(\.label))")
+            XCTAssertGreaterThan(vus.count, vusAvant, "« \(mot) » n'apparaît pas dans ce que le serveur a transcrit")
+        }
+        sleep(1)
+        photo("25-transcrit-par-le-serveur")
+
+        // « Répéter » ouvre son propre micro : celui d'Apple échoue de nouveau, celui du serveur
+        // prend la suite, et retoucher la puce envoie.
+        let puce = repliques.element(boundBy: repliques.count - 1)
+        var essais = 0
+        while !puce.isHittable && essais < 8 { app.swipeUp(); essais += 1 }
+        XCTAssertTrue(puce.isHittable, "la puce « Répéter » de la dernière réplique reste hors de l'écran")
+        puce.tap()
+        let etat = attendreMicroDuServeur()
+        XCTAssertTrue(etat.contains("retouche le micro"), "« Répéter » : pas de bascule, l'app affiche « \(etat) »")
+        sleep(8)
+        photo("26-repeter-par-le-serveur")
+        toucher("🎤 J'écoute…", "la puce de la répétition en cours, pour envoyer")
+        let note = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", ".* — [0-9]+ %")).firstMatch
+        attendre(note, "la note de la répétition", 60)
+        print("ESSAI · répétition : \(note.label)")
+        sleep(1)
+        photo("27-repetition-notee")
+    }
+
+    /// Le micro vient de s'ouvrir et le MacBook va jouer la phrase : suit la ligne d'état jusqu'à
+    /// ce que le tuteur ait fini sa réplique n° `repliques`. Rend les états lus, ou rien après
+    /// avoir consigné l'échec si l'app annonce une erreur du micro.
+    private func suivreEcoute(repliques n: Int, image: String) -> [String]? {
+        var etats: [String] = []
+        let repliques = elements(commencantPar: "🎤 Répéter")
+        let fin = Date().addingTimeInterval(45)
+        while Date() < fin && repliques.count < n {
+            let e = etatMicro
+            if etats.last != e { etats.append(e); print("ESSAI · état du micro : \(e)") }
+            if e != "(rien)" && !e.hasPrefix("🎤") { break } // l'app annonce un échec du micro
+            usleep(300_000)
+        }
+        photo(image)
+        if let dernier = etats.last, dernier != "(rien)", !dernier.hasPrefix("🎤") {
+            XCTFail("le micro n'a pas écouté jusqu'au bout : « \(dernier) »")
+            return nil
+        }
+        attendreRepliques(n, 60)
+        XCTAssertNil(erreurAffichee, "le tuteur a répondu par une erreur")
+        return etats
+    }
+
+    /// Un micro vient d'être touché : attend dix secondes au plus l'invite du micro du serveur
+    /// (« parle, puis retouche le micro pour envoyer ») et rend le dernier état lu.
+    private func attendreMicroDuServeur() -> String {
+        var etat = "(rien)"
+        let fin = Date().addingTimeInterval(10)
+        while Date() < fin {
+            let e = etatMicro
+            if e != etat { etat = e; print("ESSAI · état du micro : \(e)") }
+            if e.contains("retouche le micro") || e.localizedCaseInsensitiveContains("indisponible") { break }
+            usleep(300_000)
+        }
+        return etat
+    }
+
+    private func textes(avec mot: String) -> XCUIElementQuery {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", mot))
     }
 
     /// Ouvre une conversation, attend la première réplique du tuteur, touche le micro et accorde
@@ -255,10 +367,13 @@ final class EssaisEcran: XCTestCase {
     }
 
     /// La ligne d'état sous la conversation, telle que l'élève la lit ; « (rien) » si elle est vide.
+    /// Lue en une seule prise : entre « elle existe » et « son texte », la ligne peut s'effacer,
+    /// et l'essai échouait alors sur sa propre lecture (iPad, 26/12/2026).
     private var etatMicro: String {
         let e = app.staticTexts.matching(NSPredicate(format:
             "label BEGINSWITH '🎤 Je t' OR label BEGINSWITH '🎤 «' OR label CONTAINS[c] 'entendu' " +
-            "OR label CONTAINS[c] 'micro' OR label CONTAINS[c] 'reconnaissance' OR label CONTAINS[c] 'écris ta réponse'")).firstMatch
-        return e.exists ? e.label : "(rien)"
+            "OR label CONTAINS[c] 'micro' OR label CONTAINS[c] 'reconnaissance' OR label CONTAINS[c] 'écris ta réponse' " +
+            "OR label CONTAINS[c] 'transcription' OR label CONTAINS[c] 'serveur vocal'")).firstMatch
+        return (try? e.snapshot())?.label ?? "(rien)"
     }
 }

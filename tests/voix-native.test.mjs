@@ -1,5 +1,6 @@
 // Couche vocale native (app/speech/speech.native.js) : la voix du serveur vocal, son repli
-// sur la voix du système, le micro du système et celui du serveur (#134).
+// sur la voix du système, le micro du système et celui du serveur (#134), la bascule du
+// premier vers le second quand la reconnaissance du système échoue (#140).
 //
 // Les modules natifs sont simulés. Chaque faux reprend l'interface du paquet installé, relue
 // dans node_modules (expo-audio 57.0.5, expo-file-system 57.0.7, expo-speech 57.0.3,
@@ -53,7 +54,17 @@ class Enregistreur {
     this.uri = `file:///cache/recording-${enregistreurs.length}.m4a`;
     enregistreurs.push(this);
   }
-  async prepareToRecordAsync() { await attends(1); this.etat = "prêt"; }
+  // L'encodeur AAC d'Apple refuse un débit trop haut pour la fréquence : en 16 kHz mono, rien
+  // au-dessus de 48 kbit/s (mesuré avec `afconvert` et lu dans le journal du simulateur, le
+  // 26/12/2026). `prepareToRecord()` rend alors faux, et expo-audio lève cette erreur.
+  async prepareToRecordAsync() {
+    await attends(1);
+    const { sampleRate, numberOfChannels, bitRate } = this.options;
+    if (sampleRate === 16000 && numberOfChannels === 1 && bitRate > 48000) {
+      throw new Error("Failed to prepare recorder");
+    }
+    this.etat = "prêt";
+  }
   record() { this.etat = "enregistre"; disque.set(this.uri, new Uint8Array([1, 2, 3])); }
   async stop() { this.etat = "arrêté"; }
 }
@@ -263,12 +274,14 @@ test("un nouvel énoncé fait taire la voix du système restée en attente", asy
 // `voixServeur` ne l'est pas — elle ne vaut que pour la synthèse.
 function ecoute(langue) {
   const vu = { debuts: 0, fins: 0, resultats: [], erreurs: [] };
+  const indications = []; // ce que la ligne d'état affiche pendant l'écoute
   const micro = speech.createRecognizer({
     lang: langue.stt, support: langue.support,
     onStart: () => vu.debuts++, onEnd: () => vu.fins++,
+    onInterim: (texte) => indications.push(texte),
     onResult: (texte) => vu.resultats.push(texte), onError: (message) => vu.erreurs.push(message),
   });
-  return { micro, vu };
+  return { micro, vu, indications };
 }
 
 test("ouvrir le micro coupe la voix du tuteur, puis règle la session avant d'écouter", async () => {
@@ -367,4 +380,94 @@ test("micro du serveur : deux appuis rapprochés n'ouvrent qu'un enregistreur", 
   assert.equal(vu.debuts, 1);
   await micro.stop();
   assert.equal(enregistreurs[0].etat, "arrêté");
+});
+
+// ---------- Bascule du micro du système vers celui du serveur (#140) ----------
+
+// Ce que le module iOS émet quand le moteur d'Apple échoue : « start », « error », puis
+// « end » (ExpoSpeechRecognizer.swift : toute erreur est suivie de `reset`, qui clôt l'écoute).
+async function echecDuSysteme(micro, erreur = "audio-capture") {
+  micro.start();
+  await attends();
+  SR.emet("start");
+  SR.emet("error", { error: erreur, message: "" });
+  SR.emet("end");
+  await attends();
+}
+
+test("reconnaissance du système en échec : le micro du serveur prend la suite, sans message d'erreur", async () => {
+  const { micro, vu, indications } = ecoute(CA);
+  await echecDuSysteme(micro);
+  assert.deepEqual(vu.erreurs, [], "« Le micro est indisponible » n'est pas affiché");
+  assert.equal(enregistreurs.length, 1);
+  assert.equal(enregistreurs[0].etat, "enregistre");
+  assert.deepEqual([vu.debuts, vu.fins], [2, 1], "l'écoute du système est close, celle du serveur ouverte");
+  assert.match(indications.at(-1), /retouche le micro/);
+  await micro.stop();
+  assert.deepEqual(vu.resultats, ["Grüezi mitenand"]);
+  assert.equal(envois[0].lang, "ca-ES");
+  assert.equal(vu.fins, 2);
+});
+
+test("après une bascule, les écoutes suivantes passent par le serveur sans réessayer le système", async () => {
+  const { micro, vu } = ecoute(CA);
+  await echecDuSysteme(micro, "language-not-supported");
+  await micro.stop();
+  await micro.start();
+  assert.equal(SR.demarrages.length, 1);
+  assert.equal(enregistreurs.length, 2);
+  await micro.stop();
+  assert.deepEqual(vu.resultats, ["Grüezi mitenand", "Grüezi mitenand"]);
+  assert.deepEqual(vu.erreurs, []);
+});
+
+test("sans serveur vocal, l'échec du système est dit à l'élève", async () => {
+  speech.configure({ voiceUrl: "" });
+  const { micro, vu } = ecoute(FR);
+  await echecDuSysteme(micro);
+  assert.equal(vu.erreurs.length, 1);
+  assert.match(vu.erreurs[0], /micro est indisponible/);
+  assert.equal(enregistreurs.length, 0);
+  assert.deepEqual([vu.debuts, vu.fins], [1, 1]);
+});
+
+test("pas de bascule quand le système refuse l'accès ou n'a rien entendu", async () => {
+  const refus = ecoute(CA);
+  await echecDuSysteme(refus.micro, "not-allowed");
+  assert.match(refus.vu.erreurs[0], /refusé/);
+  const silence = ecoute(CA);
+  await echecDuSysteme(silence.micro, "no-speech");
+  assert.match(silence.vu.erreurs[0], /rien entendu/);
+  assert.equal(enregistreurs.length, 0);
+});
+
+test("une phrase reconnue avant l'erreur est rendue, sans bascule", async () => {
+  const { micro, vu } = ecoute(CA);
+  micro.start();
+  await attends();
+  SR.emet("start");
+  SR.emet("result", { isFinal: true, results: [{ transcript: "Bon dia" }] });
+  SR.emet("error", { error: "network", message: "" });
+  SR.emet("end");
+  await attends();
+  assert.deepEqual(vu.resultats, ["Bon dia"]);
+  assert.deepEqual(vu.erreurs, []);
+  assert.equal(enregistreurs.length, 0);
+});
+
+test("bascule sur un micro du serveur qui ne s'ouvre pas : l'erreur est dite, l'appui suivant réessaie", async () => {
+  const { micro, vu } = ecoute(CA);
+  micro.start();
+  await attends();
+  SR.emet("start");
+  SR.emet("error", { error: "audio-capture", message: "" });
+  microAutorise = false; // l'enregistreur du serveur se voit refuser le micro
+  SR.emet("end");
+  await attends();
+  assert.equal(vu.erreurs.length, 1);
+  assert.deepEqual([vu.debuts, vu.fins], [1, 1], "rien ne reste ouvert à l'écran");
+  microAutorise = true;
+  await micro.start();
+  assert.equal(enregistreurs.at(-1).etat, "enregistre");
+  assert.equal(vu.debuts, 2);
 });
