@@ -320,10 +320,13 @@ Le module vocal natif (`app/speech/speech.native.js`) a ses tests sans appareil 
 
 **Si l'app s'arrête à l'ouverture du micro sur le simulateur**, avec « RPC timeout.
 Apparently deadlocked » dans `journaux/app-<appareil>.log`, ce n'est pas le code de l'app :
-l'audio simulé du MacBook ne tourne plus (constaté le 25/12/2026). Le Mac démarre
-l'entrée-sortie audio, mais le simulateur n'en reçoit aucun cycle. Rejouer l'essai avec le
-module vocal de `main` le confirme. Les services audio du simulateur sont communs à tous les
-projets du MacBook : ne pas les relancer sans l'accord de Jacques.
+c'est l'audio du MacBook lui-même qui est bloqué (constaté les 25 et 26/12/2026). Son
+service audio démarre l'entrée-sortie, mais aucun programme n'en reçoit de cycle. Le
+contrôle tient en une commande sur le MacBook : `afplay` sur un fichier d'une seconde ne
+rend pas la main. Relancer les services du simulateur (CoreSimulator, son service audio) ne
+change rien — essayé le 26/12 avec l'accord de Jacques. Il faut relancer le service audio du
+Mac (`sudo killall coreaudiod`, mot de passe de Jacques) ou redémarrer le MacBook, qui est
+partagé avec d'autres projets : c'est à Jacques de le décider.
 
 **Installer sur un appareil** : brancher l'iPhone ou l'iPad au MacBook, double-cliquer sur
 `Installer Polyglotte.command` — notice dans [`ios/INSTALLER.md`](ios/INSTALLER.md). La
