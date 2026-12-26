@@ -327,14 +327,19 @@ pas un prénom : la reconnaissance catalane rend « Em dic Jacques… » tantôt
 sans le prénom. `GAIN=2` joue deux fois plus fort sans toucher au volume du Mac. La phrase se
 fabrique avec la voix du serveur du projet (`POST /tts`, corps `{"text": "…", "lang":
 "ca-ES"}`). Les essais du micro sans phrase (`test3Micro`, `test4MicroSansVoix`) se lancent
-à part : ils attendent le silence.
+à part : ils attendent le silence. `test6MicroBascule`, lancé de la même façon, va plus
+loin : après une première phrase reconnue par Apple, il attend que la reconnaissance du
+simulateur casse (paragraphe suivant) et vérifie que le micro du serveur vocal prend la
+suite, pour la conversation puis pour « Répéter ».
 
-**Si l'app affiche « Le micro est indisponible » sur le simulateur**, c'est le simulateur.
+**Si la reconnaissance d'Apple cesse de marcher sur le simulateur**, c'est le simulateur.
 Tant que le modèle de reconnaissance « sur l'appareil » de la langue apprise manque, la
 parole est reconnue par les serveurs d'Apple. À la première phrase reconnue, iOS s'abonne à
 ce modèle et le télécharge (337 Mo pour le catalan) — une image disque qu'un simulateur ne
-sait pas monter. Toute écoute échoue ensuite : `journaux/reco-<appareil>.log` montre
-`failed to parse json file …/mini.json`. Un passage avec `PHRASE` tourne donc sur une copie
+sait pas monter. Toute écoute d'Apple échoue ensuite : `journaux/reco-<appareil>.log` montre
+`failed to parse json file …/mini.json`. Depuis la 2.0.0-beta.50 l'app bascule alors sur le
+micro du serveur vocal (« parle, puis retouche le micro pour envoyer ») ; avant, ou sans
+serveur vocal réglé, elle affiche « Le micro est indisponible ». Un passage avec `PHRASE` tourne donc sur une copie
 jetable du simulateur, supprimée à la sortie, et un simulateur qui porte déjà ce modèle est
 remis à neuf par l'outil. Pour répéter l'essai parlé, relancer l'outil plutôt que
 `REPETITIONS`. Sur un vrai iPhone le modèle se monte ; ce cas reste à vérifier sur
