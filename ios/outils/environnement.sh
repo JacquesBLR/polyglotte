@@ -24,3 +24,31 @@ attendre_mesure() {
 OCCUPE=.essais-en-cours
 occuper() { attendre_mesure; date '+%F %T' >"$OCCUPE"; }
 liberer() { rm -f "$OCCUPE"; }
+
+# L'audio du Mac ne tourne que Mac pleinement réveillé (#138). Sans personne au clavier, le
+# MacBook s'assoupit au bout d'une minute (`pmset` : sleep 1) ; un `caffeinate -s` l'empêche de
+# dormir tout à fait et il reste entre deux (« DarkWake » dans `pmset -g log`) : réseau et
+# calcul actifs, donc ssh et xcodebuild marchent, mais écran éteint et audio à l'arrêt. Un son
+# lancé là ne rend jamais la main, et iOS arrête l'app simulée dès qu'elle ouvre le micro
+# (« RPC timeout »). Les essais du 25 et du 26/12/2026 ont échoué ainsi, et seulement ainsi.
+# Contrôle : un son du système, joué à volume nul, doit rendre la main en quelques secondes.
+audio_mac() {
+  {
+    afplay -v 0 /System/Library/Sounds/Tink.aiff & local lecture=$!
+    ( sleep 8; kill "$lecture" ) & local garde=$!
+    wait "$lecture"; local code=$?
+    kill "$garde"; wait "$garde"
+  } 2>/dev/null
+  return "$code"
+}
+# Réveille le Mac comme le ferait une touche du clavier, puis l'empêche de s'assoupir tant que
+# l'outil appelant vit. L'écran s'allume au réveil et peut se rééteindre ensuite (mac-pilote
+# l'éteint après quelques minutes sans geste) : écran éteint mais Mac éveillé, l'audio tourne.
+# Rend la main quand l'audio répond ; échoue s'il ne répond toujours pas.
+eveiller() {
+  caffeinate -u -t 5 >/dev/null 2>&1 &
+  caffeinate -i -w $$ >/dev/null 2>&1 &
+  local essai; for essai in 1 2 3 4 5; do audio_mac && return 0; done
+  return 1
+}
+AUDIO_BLOQUE="l'audio du Mac ne répond pas, même Mac réveillé (README, « Application iOS », dépannage)"

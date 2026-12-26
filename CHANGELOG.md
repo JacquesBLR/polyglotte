@@ -5,6 +5,53 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) — versionnag
 [sémantique](https://semver.org/lang/fr/). Les tags git correspondants sont posés via les
 Releases GitHub (commit de chaque version indiqué ci-dessous).
 
+## [2.0.0-beta.49] — 2026-12-26
+
+Outils et essais de l'app native ([#138](../../issues/138)). L'app elle-même ne change pas.
+
+### Added
+- **Un essai où quelqu'un parle** (`test5MicroEntend`). `PHRASE=fichier.wav MOT=França
+  outils/essais.sh iphone test5MicroEntend` joue une phrase par les haut-parleurs du
+  MacBook dès que l'écoute s'ouvre. Le micro du simulateur est celui du Mac : l'app entend
+  la phrase, iOS la reconnaît, elle part au tuteur, qui répond. C'est la boucle orale
+  complète, rejouée sans personne devant la machine.
+- `outils/essais.sh` garde aussi le journal des services de reconnaissance vocale du
+  simulateur (`journaux/reco-<appareil>.log`) : leurs erreurs n'apparaissent pas dans celui
+  de l'app.
+
+### Fixed
+- **Les essais du micro plantaient dès que personne ne touchait le MacBook.** Ce n'était ni
+  l'app, ni le simulateur, ni le service audio du Mac. Le MacBook s'endort au bout d'une
+  minute sans geste ; le `caffeinate -s` de mac-pilote l'empêche de dormir tout à fait et il
+  reste entre deux (« DarkWake »). `ssh` et `xcodebuild` y marchent, mais l'audio du Mac est
+  à l'arrêt, et iOS arrête l'app simulée dès qu'elle ouvre le micro (`RPC timeout`).
+  `outils/essais.sh` réveille le Mac comme le ferait une touche du clavier et l'empêche de
+  s'assoupir le temps des essais. La piste vient de Jacques (« est-ce à cause de l'écran de
+  veille ? »). Le diagnostic noté en 2.0.0-beta.48 — un audio simulé bloqué, à relancer par
+  `coreaudiod` — était faux, et l'hypothèse d'une extinction trop brusque du simulateur
+  aussi.
+- **« Le micro est indisponible » sur simulateur après une première phrase reconnue.** À la
+  première phrase reconnue, iOS télécharge le modèle de reconnaissance « sur l'appareil » de
+  la langue (337 Mo pour le catalan), une image disque qu'un simulateur ne sait pas monter :
+  toute écoute échoue ensuite. Un passage parlé tourne désormais sur une copie jetable du
+  simulateur, et un simulateur qui porte déjà ce modèle est remis à neuf.
+- Rejoué le 26/12 avec ces outils : la série complète passe sur iPhone et sur iPad ; le
+  passage parlé passe trois fois sur trois sur iPhone et une fois sur iPad (phrase entendue,
+  réponse du tuteur, mission cochée).
+- **`test3Micro` et `test4MicroSansVoix` laissaient passer un micro qui ne s'ouvrait pas** :
+  ils vérifiaient seulement que l'écran ne restait pas sur « Je t'écoute… ». Ils exigent
+  maintenant que l'écoute ait eu lieu.
+
+### Reste à faire
+- Sur un vrai iPhone, le modèle « sur l'appareil » se monte et la reconnaissance se fait
+  sans serveur : à vérifier sur appareil, comme les autres points de voix (#137).
+- La transcription de la phrase jouée varie d'un passage à l'autre (« Em dic Jacques i visc
+  a França », « Em dic i visc a França », « Jacques i visc a França ») : haut-parleurs et
+  micro d'un portable, voix de synthèse. Ce que rend un vrai micro reste à entendre.
+- Qualité du tuteur relevée sur les images des essais (#136) : « Com et dic? » pour « Com
+  et dius? », une note culturelle fausse sur « treballar », une suggestion « Mc'anomeno… »,
+  un « [nom] » resté tel quel dans une réponse, un vouvoiement dans une correction.
+
 ## [2.0.0-beta.48] — 2026-12-25
 
 ### Added

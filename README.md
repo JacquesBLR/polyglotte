@@ -318,15 +318,45 @@ main.
 Le module vocal natif (`app/speech/speech.native.js`) a ses tests sans appareil :
 `tests/voix-native.test.mjs` simule les modules natifs d'après les paquets installés.
 
+**Faire entendre une phrase au micro.** Le micro du simulateur est celui du MacBook.
+`PHRASE=journaux/phrase.wav MOT=França outils/essais.sh iphone test5MicroEntend` joue le
+fichier par les haut-parleurs du Mac dès que l'écoute s'ouvre, puis vérifie que la phrase
+reconnue part au tuteur et qu'il y répond : la boucle orale complète, sans personne devant
+la machine. `MOT` est un mot attendu dans la phrase reconnue — un mot de la langue apprise,
+pas un prénom : la reconnaissance catalane rend « Em dic Jacques… » tantôt avec, tantôt
+sans le prénom. `GAIN=2` joue deux fois plus fort sans toucher au volume du Mac. La phrase se
+fabrique avec la voix du serveur du projet (`POST /tts`, corps `{"text": "…", "lang":
+"ca-ES"}`). Les essais du micro sans phrase (`test3Micro`, `test4MicroSansVoix`) se lancent
+à part : ils attendent le silence.
+
+**Si l'app affiche « Le micro est indisponible » sur le simulateur**, c'est le simulateur.
+Tant que le modèle de reconnaissance « sur l'appareil » de la langue apprise manque, la
+parole est reconnue par les serveurs d'Apple. À la première phrase reconnue, iOS s'abonne à
+ce modèle et le télécharge (337 Mo pour le catalan) — une image disque qu'un simulateur ne
+sait pas monter. Toute écoute échoue ensuite : `journaux/reco-<appareil>.log` montre
+`failed to parse json file …/mini.json`. Un passage avec `PHRASE` tourne donc sur une copie
+jetable du simulateur, supprimée à la sortie, et un simulateur qui porte déjà ce modèle est
+remis à neuf par l'outil. Pour répéter l'essai parlé, relancer l'outil plutôt que
+`REPETITIONS`. Sur un vrai iPhone le modèle se monte ; ce cas reste à vérifier sur
+appareil (#137).
+
 **Si l'app s'arrête à l'ouverture du micro sur le simulateur**, avec « RPC timeout.
 Apparently deadlocked » dans `journaux/app-<appareil>.log`, ce n'est pas le code de l'app :
-c'est l'audio du MacBook lui-même qui est bloqué (constaté les 25 et 26/12/2026). Son
-service audio démarre l'entrée-sortie, mais aucun programme n'en reçoit de cycle. Le
-contrôle tient en une commande sur le MacBook : `afplay` sur un fichier d'une seconde ne
-rend pas la main. Relancer les services du simulateur (CoreSimulator, son service audio) ne
-change rien — essayé le 26/12 avec l'accord de Jacques. Il faut relancer le service audio du
-Mac (`sudo killall coreaudiod`, mot de passe de Jacques) ou redémarrer le MacBook, qui est
-partagé avec d'autres projets : c'est à Jacques de le décider.
+le MacBook s'est assoupi. Sans personne au clavier, il s'endort au bout d'une minute
+(`pmset` : `sleep 1`) ; un `caffeinate -s` l'empêche de dormir tout à fait et il reste entre
+deux (« DarkWake » dans `pmset -g log`). Le réseau et le calcul continuent, donc `ssh` et
+`xcodebuild` marchent, mais l'écran est éteint et l'audio du Mac à l'arrêt : un son lancé
+là ne rend jamais la main, et iOS arrête l'app simulée dès qu'elle ouvre le micro.
+`outils/essais.sh` réveille donc le Mac comme le ferait une touche du clavier et l'empêche
+de s'assoupir le temps des essais (`eveiller`, dans `outils/environnement.sh`). L'écran
+s'allume au réveil ; il peut se rééteindre ensuite, l'audio tourne tant que le Mac est
+éveillé. Mesuré le 26/12/2026 : Mac assoupi, `afplay` ne répond pas en 8 secondes ;
+réveillé par l'outil, il répond en une seconde, sans relancer aucun service. Relancer
+CoreSimulator ou le service audio du Mac (`coreaudiod`) n'y change rien : le 26/12, la
+relance de `coreaudiod` a semblé réparer l'audio parce qu'une main venait de toucher le
+clavier. L'écran du MacBook qui s'éteint vite sans geste n'est pas un réglage de macOS
+(l'extinction y est sur « Jamais ») : c'est la veille d'écran posée par mac-pilote avec son
+`caffeinate` (marque `MP_VEILLE_ECRAN`), deux minutes pendant ses mesures, quinze sinon.
 
 **Installer sur un appareil** : brancher l'iPhone ou l'iPad au MacBook, double-cliquer sur
 `Installer Polyglotte.command` — notice dans [`ios/INSTALLER.md`](ios/INSTALLER.md). La

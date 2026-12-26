@@ -171,7 +171,50 @@ final class EssaisEcran: XCTestCase {
         essaiMicro(images: ["16-autorisation", "17-ecoute-sans-voix", "18-micro-fin-sans-voix"])
     }
 
-    private func essaiMicro(images: [String]) {
+    /// Quelqu'un parle. À lancer avec une phrase : `PHRASE=journaux/phrase.wav MOT=França
+    /// outils/essais.sh iphone test5MicroEntend` la fait entendre au micro du Mac dès que
+    /// l'écoute s'ouvre. Rien n'est tapé : une seconde réplique du tuteur ne peut venir que de la
+    /// phrase reconnue. C'est la boucle orale complète. `MOT` est un mot attendu dans la phrase
+    /// reconnue, telle que l'app l'affiche ; un mot de la langue apprise, pas un prénom (la
+    /// reconnaissance catalane rend « Em dic Jacques… » tantôt avec, tantôt sans le prénom).
+    func test5MicroEntend() throws {
+        let milieu = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(milieu["PHRASE"] != nil,
+            "sans phrase à faire entendre (PHRASE=… outils/essais.sh), personne ne parle")
+        attendre(element("Polyglotte"), "l'accueil")
+        ouvrirMicro(image: "19-autorisation")
+        var etats: [String] = []
+        let repliques = elements(commencantPar: "🎤 Répéter")
+        let fin = Date().addingTimeInterval(45)
+        while Date() < fin && repliques.count < 2 {
+            let e = etatMicro
+            if etats.last != e { etats.append(e); print("ESSAI · état du micro : \(e)") }
+            if e != "(rien)" && !e.hasPrefix("🎤") { break } // l'app annonce un échec du micro
+            usleep(300_000)
+        }
+        photo("20-micro-entendu")
+        if let dernier = etats.last, dernier != "(rien)", !dernier.hasPrefix("🎤") {
+            XCTFail("le micro n'a pas écouté jusqu'au bout : « \(dernier) »")
+            return
+        }
+        attendreRepliques(2, 60)
+        XCTAssertNil(erreurAffichee, "le tuteur a répondu par une erreur")
+        // La phrase entendue s'affiche pendant l'écoute (🎤 « … »), puis devient la bulle de
+        // l'élève. L'écoute peut finir avant que l'essai ne l'ait lue : la bulle fait alors foi.
+        let entendu = etats.filter { $0.hasPrefix("🎤 «") }
+        print("ESSAI · entendu : \(entendu.last ?? "(phrase non vue pendant l'écoute)")")
+        if let mot = milieu["MOT"], !mot.isEmpty {
+            let bulle = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", mot)).firstMatch
+            XCTAssertTrue(entendu.contains { $0.localizedCaseInsensitiveContains(mot) } || bulle.exists,
+                "« \(mot) » n'apparaît pas dans ce que l'app a entendu : \(entendu.last ?? "rien")")
+        }
+        sleep(1)
+        photo("21-reponse-a-la-voix")
+    }
+
+    /// Ouvre une conversation, attend la première réplique du tuteur, touche le micro et accorde
+    /// les autorisations demandées.
+    private func ouvrirMicro(image: String) {
         toucher("🎙️ Commencer la conversation", "le bouton de conversation")
         attendre(app.textFields.firstMatch, "le champ de saisie")
         attendreRepliques(1)
@@ -179,12 +222,16 @@ final class EssaisEcran: XCTestCase {
         for _ in 0..<3 {
             let alerte = accueil.alerts.firstMatch
             guard alerte.waitForExistence(timeout: 4) else { break }
-            photo(images[0])
+            photo(image)
             let oui = alerte.buttons.matching(NSPredicate(format:
                 "label IN {'Autoriser', 'OK', 'Allow', 'Autoriser lorsque l’app est active'}")).firstMatch
             XCTAssertTrue(oui.exists, "bouton d'accord introuvable dans : \(alerte.debugDescription)")
             oui.tap()
         }
+    }
+
+    private func essaiMicro(images: [String]) {
+        ouvrirMicro(image: images[0])
         // Personne ne parle : l'écoute doit s'ouvrir, puis se refermer en le disant. On note la
         // suite des états affichés, à lire dans le journal (lignes « ESSAI · »).
         var etats: [String] = []
@@ -198,6 +245,11 @@ final class EssaisEcran: XCTestCase {
         }
         photo(images[2])
         XCTAssertEqual(app.state, .runningForeground, "l'app n'est plus au premier plan après le micro")
+        // L'autorisation accordée, l'écoute a pu s'ouvrir et se refermer avant le premier relevé :
+        // « rien entendu » prouve alors qu'elle a eu lieu. Tout autre message est un échec.
+        let dernier = etats.last ?? ""
+        XCTAssertTrue(vue || dernier.contains("rien entendu"),
+            "l'écoute ne s'est pas ouverte : l'écran affiche « \(dernier) »")
         XCTAssertFalse(etats.last?.hasPrefix("🎤 Je t'écoute") ?? false,
             "l'écoute s'est refermée sans rien dire : l'écran affiche toujours « \(etats.last ?? "") »")
     }

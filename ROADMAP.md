@@ -100,9 +100,12 @@ et rappels de révision locaux.
 l'app compile et tourne sur iPhone et iPad simulés, avec Xcode 27 sur le MacBook Air comme
 les autres apps du parc, et une séance complète s'y rejoue contre le vrai serveur
 (`ios/outils/essais.sh`). L'installation sur appareil passe par un double-clic, iPhone
-branché (`ios/INSTALLER.md`) — sans compte Expo. Restent, pour #37 : la vérification sur un
-vrai appareil de ce qu'aucun simulateur ne montre (reconnaissance de la parole, voix en mode
-silencieux), puis TestFlight pour installer sans câble.
+branché (`ios/INSTALLER.md`) — sans compte Expo. Depuis le 26/12/2026 (2.0.0-beta.49,
+[#138](../../issues/138)), la boucle orale se rejoue aussi sur simulateur : une phrase jouée
+par les haut-parleurs du MacBook est entendue par l'app, reconnue, et le tuteur y répond.
+Restent, pour #37 : la vérification sur un vrai appareil de ce qu'aucun simulateur ne montre
+(reconnaissance sur l'appareil, voix en mode silencieux, [#137](../../issues/137)), puis
+TestFlight pour installer sans câble.
 
 ## Après la 1.0 (pistes)
 
